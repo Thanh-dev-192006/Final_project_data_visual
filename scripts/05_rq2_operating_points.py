@@ -2,11 +2,7 @@
 
 Models: tuned LR and tuned XGBoost only. Operating points:
 - top-k%       : contact the k% of customers with the highest predicted risk (same budget)
-- recall target: threshold chosen on the POOLED out-of-fold (OOF) train predictions (all 3 repeats),
-                 then applied unchanged to the test set (same target recall)
-- threshold 0.5: reference only
-
-No threshold and no k is ever chosen using the test set.
+- threshold 0.5: reference only (shows why raw threshold comparison can be unequal)
 
 Input : results/predictions/oof_train.csv, results/predictions/test.csv
 Output (results/tables/): table2_operating_points.csv, table2_delta.csv, topk_sweep_oof_folds.csv,
@@ -34,15 +30,8 @@ MODEL_NAMES = ["LR", "XGB"]
 # ---------------------------------------------------------------------------
 
 def split_into_folds(oof):
-    """List of 15 validation tables, ordered by fold number = repeat * 5 + fold."""
-    tables = []
-
-    for repeat in range(cfg.CV_REPEATS):
-        for fold in range(cfg.CV_FOLDS):
-            in_fold = (oof["repeat"] == repeat) & (oof["fold"] == fold)
-            tables.append(oof[in_fold])
-
-    return tables
+    """List of 10 validation tables, ordered by fold number."""
+    return [oof[oof["fold"] == fold] for fold in range(cfg.CV_FOLDS)]
 
 
 def percent_steps(start, stop, step):
@@ -78,23 +67,6 @@ def make_topk_row(model_name, k, y, p):
     flagged = metrics.flag_top_k(p, k)
     row = {"model": model_name, "operating_point": "top" + str(int(round(k * 100))) + "pct", "kind": "top-k"}
     row.update(describe_flags(y, p, flagged, lowest_flagged_probability(p, flagged)))
-    return row
-
-
-def make_recall_target_row(model_name, target, test_y, test_p, oof_y, oof_p):
-    """One Table 2 row for a recall target. Threshold from pooled OOF, numbers from test."""
-    threshold = metrics.threshold_for_target_recall(oof_y, oof_p, target)
-
-    oof_flagged = metrics.flag_by_threshold(oof_p, threshold)
-    test_flagged = metrics.flag_by_threshold(test_p, threshold)
-
-    row = {"model": model_name, "operating_point": "recall" + str(int(round(target * 100))) + "pct", "kind": "recall-target"}
-    row.update(describe_flags(test_y, test_p, test_flagged, threshold))
-
-    row["target_recall"] = target
-    row["oof_recall"] = metrics.recall(oof_y, oof_flagged)
-    row["oof_precision"] = metrics.precision(oof_y, oof_flagged)
-    row["recall_deviation"] = row["recall"] - target       # test recall minus target
     return row
 
 
@@ -184,9 +156,9 @@ oof = pd.read_csv(cfg.PRED_DIR / "oof_train.csv")
 test = pd.read_csv(cfg.PRED_DIR / "test.csv")
 
 fold_tables = split_into_folds(oof)
-assert len(fold_tables) == 15, "Expected 15 folds"
+assert len(fold_tables) == cfg.CV_FOLDS, "Expected 10 folds"
 
-oof_y = oof["y_true"].values            # pooled over all 3 repeats
+oof_y = oof["y_true"].values
 test_y = test["y_true"].values
 
 cfg.TABLE_DIR.mkdir(parents=True, exist_ok=True)
@@ -200,13 +172,9 @@ table2_rows = []
 
 for model_name in MODEL_NAMES:
     test_p = test[model_name].values
-    oof_p = oof[model_name].values
 
     for k in cfg.TOPK_TABLE:
         table2_rows.append(make_topk_row(model_name, k, test_y, test_p))
-
-    for target in cfg.TARGET_RECALLS:
-        table2_rows.append(make_recall_target_row(model_name, target, test_y, test_p, oof_y, oof_p))
 
     table2_rows.append(make_threshold_row(model_name, cfg.DEFAULT_THRESHOLD, test_y, test_p))
 
@@ -219,12 +187,11 @@ print()
 
 
 # ---------------------------------------------------------------------------
-# 3. Table 2 delta: XGB improvement over LR, test value and OOF mean +- SD over 15 folds
+# 3. Table 2 delta: XGB improvement over LR, test value and OOF mean +- SD over 10 folds
 # ---------------------------------------------------------------------------
 
 delta_rows = []
 
-# Top-k and threshold 0.5: the OOF delta is computed inside each fold (rank within the fold)
 fixed_points = []
 for k in cfg.TOPK_TABLE:
     fixed_points.append(("top" + str(int(round(k * 100))) + "pct", "top-k", k))
@@ -242,7 +209,7 @@ for point_name, kind, value in fixed_points:
             test_xgb = metric_at_threshold(metric_name, test_y, test["XGB"].values, value)
         test_delta = metrics.improvement(metric_name, test_xgb, test_lr)
 
-        # OOF delta in each of the 15 folds
+        # OOF delta in each of the 10 folds
         fold_deltas = []
         for fold_table in fold_tables:
             fold_y = fold_table["y_true"].values
@@ -262,24 +229,8 @@ for point_name, kind, value in fixed_points:
             "oof_sd_delta": float(np.std(fold_deltas, ddof=1)),
         })
 
-# Recall-target rows: test delta only. The threshold of each model is chosen once on the POOLED OOF
-# predictions, so there is no per-fold threshold and therefore no per-fold delta to summarise.
-for target in cfg.TARGET_RECALLS:
-    point_name = "recall" + str(int(round(target * 100))) + "pct"
-
-    for metric_name in ["recall", "precision"]:
-        lr_row = table2[(table2["model"] == "LR") & (table2["operating_point"] == point_name)].iloc[0]
-        xgb_row = table2[(table2["model"] == "XGB") & (table2["operating_point"] == point_name)].iloc[0]
-
-        delta_rows.append({
-            "operating_point": point_name,
-            "metric": metric_name,
-            "test_delta": metrics.improvement(metric_name, xgb_row[metric_name], lr_row[metric_name]),
-            "oof_mean_delta": np.nan,
-            "oof_sd_delta": np.nan,
-        })
-
 table2_delta = pd.DataFrame(delta_rows)
+assert table2_delta.notna().all().all(), "Unexpected NaN in table2_delta"
 table2_delta.to_csv(cfg.TABLE_DIR / "table2_delta.csv", index=False)
 
 print("Table 2 delta: improvement of XGB over LR (positive = XGB better)")
@@ -315,19 +266,19 @@ for percent in sweep_percents:
 test_sweep = pd.DataFrame(test_sweep_rows)
 test_sweep.to_csv(cfg.TABLE_DIR / "topk_sweep_test.csv", index=False)
 
-assert len(oof_sweep) == 15 * len(sweep_percents), "Wrong number of OOF sweep rows"
+assert len(oof_sweep) == cfg.CV_FOLDS * len(sweep_percents), "Wrong number of OOF sweep rows"
 assert oof_sweep.notna().all().all(), "NaN in the OOF sweep"
 
 
 # ---------------------------------------------------------------------------
-# 5. Threshold sweep (pooled OOF and test)
+# 5. Threshold sweep (OOF and test)
 # ---------------------------------------------------------------------------
 
 oof_probabilities = {name: oof[name].values for name in MODEL_NAMES}
 test_probabilities = {name: test[name].values for name in MODEL_NAMES}
 
 threshold_rows = []
-threshold_rows.extend(make_threshold_sweep_rows("oof_pooled", oof_y, oof_probabilities))
+threshold_rows.extend(make_threshold_sweep_rows("oof", oof_y, oof_probabilities))
 threshold_rows.extend(make_threshold_sweep_rows("test", test_y, test_probabilities))
 
 threshold_sweep = pd.DataFrame(threshold_rows)
@@ -354,7 +305,7 @@ print()
 
 
 # ---------------------------------------------------------------------------
-# 7. RQ2 reading (HANDOFF section 6): "holds" if mean delta recall > 0 at every k, else "conditional"
+# 7. RQ2 reading: "holds" if mean delta recall > 0 at every k, else "conditional"
 # ---------------------------------------------------------------------------
 
 mean_by_k = oof_sweep.groupby("k_percent")["delta_recall"].mean()

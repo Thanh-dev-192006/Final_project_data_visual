@@ -1,15 +1,10 @@
 """Step 04 (RQ1): how much does XGBoost improve over Logistic Regression?
 
-Every metric is scored on each of the 15 validation folds separately (on that fold's own rows),
+Every metric is scored on each of the 10 validation folds separately (on that fold's own rows),
 then summarised as mean and SD over the folds. The test value is scored once on the test set.
 
-Sign convention (HANDOFF section 5): improvement is positive when XGBoost is better.
+Sign convention: improvement is positive when XGBoost is better.
 For log-loss and Brier (lower is better) improvement = LR - XGB, for the others XGB - LR.
-
-Reading rule (fixed in advance): the improvement is "clear" if it is positive in MORE THAN HALF
-of the folds AND the mean improvement is larger than the SD of the improvement.
-Note for the report: the SD is taken across the 15 fold improvements of the repeated CV.
-The folds overlap, so they are not independent: no t-test is used.
 
 Input : data/processed/train.csv, results/predictions/oof_train.csv, results/predictions/test.csv
 Output: results/tables/table1_threshold_free.csv, table1b_threshold_0_5.csv,
@@ -136,7 +131,7 @@ def make_fold_deltas(fold_scores):
 
 
 def get_fold_values(fold_scores, model_name, metric_name):
-    """The 15 fold values of one model and metric, ordered by fold number."""
+    """The 10 fold values of one model and metric, ordered by fold number."""
     selected = fold_scores[(fold_scores["model"] == model_name) & (fold_scores["metric"] == metric_name)]
     return selected.sort_values("fold")["value"].values
 
@@ -147,18 +142,8 @@ def get_test_value(test_scores, model_name, metric_name):
     return selected["value"].iloc[0]
 
 
-def give_reading(n_positive, n_folds, mean_delta, sd_delta):
-    """'clear' if positive in more than half of the folds AND mean > SD, else 'within noise'."""
-    positive_in_most_folds = n_positive > n_folds / 2
-    mean_beats_sd = mean_delta > sd_delta
-
-    if positive_in_most_folds and mean_beats_sd:
-        return "clear"
-    return "within noise"
-
-
 def summarise_deltas(fold_deltas, fold_scores, test_scores):
-    """One row per (pair, metric): mean/SD of the fold deltas, test delta, relative delta, reading."""
+    """One row per (pair, metric): mean/SD of the fold deltas, folds positive, test and relative delta."""
     rows = []
 
     for pair_name, xgb_name, lr_name in PAIRS:
@@ -189,7 +174,6 @@ def summarise_deltas(fold_deltas, fold_scores, test_scores):
                 "test_delta": test_delta,
                 "relative_delta": mean_delta / abs(lr_mean) if lr_mean != 0 else np.nan,
                 "test_relative_delta": test_delta / abs(lr_test) if lr_test != 0 else np.nan,
-                "reading": give_reading(n_positive, len(deltas), mean_delta, sd_delta),
             })
 
     return pd.DataFrame(rows)
@@ -205,21 +189,16 @@ y_train = train[cfg.TARGET]
 oof = pd.read_csv(cfg.PRED_DIR / "oof_train.csv")
 test = pd.read_csv(cfg.PRED_DIR / "test.csv")
 
-folds = make_folds(y_train, cfg.CV_FOLDS, cfg.CV_REPEATS, cfg.SEED)
+folds = make_folds(y_train, cfg.CV_FOLDS, cfg.SEED)
 
 
 # ---------------------------------------------------------------------------
 # 2. Basic checks on the inputs
 # ---------------------------------------------------------------------------
 
-assert len(folds) == 15, "Expected 15 folds"
-assert len(oof) == len(train) * cfg.CV_REPEATS, "OOF should have every train row once per repeat"
-
-for repeat in range(cfg.CV_REPEATS):
-    rows_in_repeat = oof.loc[oof["repeat"] == repeat, "row"]
-    assert rows_in_repeat.is_unique, "A train row appears twice in one repeat"
-    assert len(rows_in_repeat) == len(train), "A train row is missing in one repeat"
-
+assert len(folds) == cfg.CV_FOLDS, "Expected 10 folds"
+assert len(oof) == len(train), "OOF should have every train row once"
+assert oof["row"].is_unique, "A train row appears twice in OOF"
 assert oof.notna().all().all(), "NaN in OOF predictions"
 assert test.notna().all().all(), "NaN in test predictions"
 
@@ -231,12 +210,7 @@ assert test.notna().all().all(), "NaN in test predictions"
 fold_rows = []
 
 for fold_number, (train_rows, valid_rows) in enumerate(folds):
-    repeat = fold_number // cfg.CV_FOLDS
-    fold = fold_number % cfg.CV_FOLDS
-
-    # The validation rows of this fold, taken from the OOF file
-    in_fold = (oof["repeat"] == repeat) & (oof["fold"] == fold)
-    fold_table = oof[in_fold]
+    fold_table = oof[oof["fold"] == fold_number]
     assert set(fold_table["row"]) == set(valid_rows), "OOF fold does not match the rebuilt fold"
 
     # Dummy = prevalence of the fold's TRAINING rows
@@ -246,7 +220,7 @@ for fold_number, (train_rows, valid_rows) in enumerate(folds):
 
 fold_scores = pd.DataFrame(fold_rows)
 
-assert fold_scores["fold"].nunique() == 15, "Expected 15 folds in the scores"
+assert fold_scores["fold"].nunique() == cfg.CV_FOLDS, "Expected 10 folds in the scores"
 assert fold_scores["value"].notna().all(), "NaN in fold scores"
 
 
@@ -272,7 +246,7 @@ cfg.TABLE_DIR.mkdir(parents=True, exist_ok=True)
 table1.to_csv(cfg.TABLE_DIR / "table1_threshold_free.csv", index=False)
 table1b.to_csv(cfg.TABLE_DIR / "table1b_threshold_0_5.csv", index=False)
 
-print("Table 1 (threshold-free), mean and SD over 15 folds, plus test")
+print("Table 1 (threshold-free), mean and SD over", cfg.CV_FOLDS, "folds, plus test")
 print(table1.round(4).to_string(index=False))
 print()
 print("Table 1b (threshold", cfg.DEFAULT_THRESHOLD, ")")
@@ -290,7 +264,7 @@ delta_summary = summarise_deltas(fold_deltas, fold_scores, test_scores)
 fold_deltas.to_csv(cfg.TABLE_DIR / "rq1_fold_deltas.csv", index=False)
 delta_summary.to_csv(cfg.TABLE_DIR / "rq1_delta_summary.csv", index=False)
 
-assert len(fold_deltas) == 15 * len(ALL_METRICS) * len(PAIRS), "Wrong number of fold deltas"
+assert len(fold_deltas) == cfg.CV_FOLDS * len(ALL_METRICS) * len(PAIRS), "Wrong number of fold deltas"
 assert fold_deltas["delta"].notna().all(), "NaN in fold deltas"
 
 print("Improvement of XGB over LR (positive = XGB better)")

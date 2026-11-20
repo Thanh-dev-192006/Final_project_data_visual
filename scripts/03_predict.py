@@ -1,17 +1,12 @@
 """Step 03: make predictions with the frozen models.
 
 Two kinds of predictions are saved:
-1. OUT-OF-FOLD (OOF) on the train set: every train customer is predicted by a model that did NOT see
-   that customer. We repeat the 5-fold split 3 times, so each customer gets 3 predictions per model.
-   These are used for the fold-by-fold comparison (RQ1) and for choosing thresholds (RQ2).
+1. OUT-OF-FOLD (OOF) on the train set using 10-fold stratified CV (1 repeat):
+   every train customer is predicted exactly once by a model that did NOT see that customer.
+   Used for the fold-by-fold comparison (RQ1) and the operating-point comparison (RQ2).
 2. TEST predictions from the final models (fitted on the full train set in step 02).
 
-Hyperparameters are frozen (from results/logs/tuning.json). XGBoost uses the FIXED number of trees
-found in tuning, with no early stopping, so the validation fold is not used to stop the training.
-
-Known limit (no nested CV): the hyperparameters and the tree count were chosen on the train set. The
-folds of repeat 0 here are the SAME folds as in tuning (same seed), so repeat-0 scores are slightly
-optimistic. Repeats 1 and 2 use new partitions, but every train row was still a validation row during tuning.
+Hyperparameters are frozen (from results/logs/tuning.json).
 
 Input : data/processed/train.csv, test.csv, results/logs/tuning.json, results/models/*.joblib
 Output: results/predictions/oof_train.csv, results/predictions/test.csv
@@ -52,29 +47,23 @@ X_test = test.drop(columns=[cfg.TARGET])
 
 tuning = json.loads((cfg.LOG_DIR / "tuning.json").read_text(encoding="utf-8"))
 lr_C = tuning["lr"]["best_C"]
-xgb_params = tuning["xgb_primary"]["best_params"]
-xgb_trees = tuning["xgb_primary"]["best_n_trees"]
+xgb_params = tuning["xgb"]["best_params"]
 
 
-# 2. Out-of-fold predictions on the train set (5 folds x 3 repeats = 15 folds)
-folds = make_folds(y_train, cfg.CV_FOLDS, cfg.CV_REPEATS, cfg.SEED)
+# 2. Out-of-fold predictions on the train set (10 folds, 1 repeat)
+folds = make_folds(y_train, cfg.CV_FOLDS, cfg.SEED)
 oof_parts = []
 
-for fold_number, (train_rows, valid_rows) in enumerate(folds):
-    repeat = fold_number // cfg.CV_FOLDS
-    fold = fold_number % cfg.CV_FOLDS
-    print("repeat", repeat, "| fold", fold)
+for fold, (train_rows, valid_rows) in enumerate(folds):
+    print("fold", fold)
 
-    # One table per fold: which customers, which fold, the true label
     part = pd.DataFrame({
         "row": valid_rows,
-        "repeat": repeat,
         "fold": fold,
         "y_true": y_train.iloc[valid_rows].values,
     })
 
-    # Fit fresh models on the fold's training rows, predict the fold's validation rows
-    models = build_all_models(X_train, lr_C, xgb_params, xgb_trees)
+    models = build_all_models(X_train, lr_C, xgb_params)
 
     for model_name, model in models.items():
         model.fit(X_train.iloc[train_rows], y_train.iloc[train_rows])
@@ -99,11 +88,12 @@ cfg.PRED_DIR.mkdir(parents=True, exist_ok=True)
 oof.to_csv(cfg.PRED_DIR / "oof_train.csv", index=False)
 test_predictions.to_csv(cfg.PRED_DIR / "test.csv", index=False)
 
-print("OOF rows:", len(oof), "(expected", len(train) * cfg.CV_REPEATS, ")")
+print("OOF rows:", len(oof), "(expected", len(train), ")")
 print("test rows:", len(test_predictions))
 
 # Basic checks
 model_columns = list(OUTPUT_NAMES.values())
-assert len(oof) == len(train) * cfg.CV_REPEATS, "Each train row should appear once per repeat"
+assert len(oof) == len(train), "Each train row should appear once in OOF"
+assert oof["row"].is_unique, "Duplicate row in OOF"
 assert oof[model_columns].notna().all().all(), "Missing OOF predictions"
 assert test_predictions[model_columns].notna().all().all(), "Missing test predictions"

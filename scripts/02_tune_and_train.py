@@ -3,7 +3,7 @@
 Input : data/processed/train.csv   (the test set is NOT read here)
 Output: results/models/*.joblib, results/logs/tuning.json
 
-Both models are tuned with the same score (log-loss) on the same folds.
+Both models are tuned symmetrically with the same score (log-loss) on the same 5 folds.
 """
 
 import json
@@ -31,7 +31,7 @@ X = train.drop(columns=[cfg.TARGET])
 
 
 # 2. Make the CV folds once; every config and both models use these same folds
-folds = make_folds(y, cfg.TUNE_CV_FOLDS, cfg.TUNE_CV_REPEATS, cfg.SEED)
+folds = make_folds(y, cfg.TUNE_CV_FOLDS, cfg.SEED)
 
 
 # 3. Tune Logistic Regression: try each C in the grid
@@ -41,28 +41,16 @@ print("  best C:", round(lr_result["best_C"], 3),
       "| CV log-loss:", round(lr_result["best_cv_logloss"], 5))
 
 
-# 4. Tune XGBoost: random search, repeated with each search seed (stability check)
-xgb_runs = []
-
-for search_seed in cfg.SEARCH_STABILITY_SEEDS:
-    print("Tuning XGBoost, search seed", search_seed, "...")
-    run = tune_xgb(X, y, folds, search_seed)
-
-    print("  best CV log-loss:", round(run["best_cv_logloss"], 5),
-          "| trees:", run["best_n_trees"],
-          "| max_depth:", run["best_params"]["max_depth"])
-    xgb_runs.append(run)
-
-# The run with the main seed is the one we use. The other run only checks stability.
-main_run = [run for run in xgb_runs if run["search_seed"] == cfg.SEED][0]
-
-scores = [run["best_cv_logloss"] for run in xgb_runs]
-stability_gap = max(scores) - min(scores)
-print("Stability gap between the search seeds:", round(stability_gap, 5))
+# 4. Tune XGBoost: symmetric random search over 40 configs (fixed lr = 0.05)
+print("Tuning XGBoost ...")
+xgb_result = tune_xgb(X, y, folds, cfg.SEED)
+print("  best CV log-loss:", round(xgb_result["best_cv_logloss"], 5),
+      "| n_estimators:", xgb_result["best_params"]["n_estimators"],
+      "| max_depth:", xgb_result["best_params"]["max_depth"])
 
 
 # 5. Fit the final models on the FULL training set with the chosen settings
-final_models = build_all_models(X, lr_result["best_C"], main_run["best_params"], main_run["best_n_trees"])
+final_models = build_all_models(X, lr_result["best_C"], xgb_result["best_params"])
 
 cfg.MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -81,19 +69,9 @@ log = {
         "pandas": pd.__version__,
         "numpy": np.__version__,
     },
-    "tuning_cv": {"folds": cfg.TUNE_CV_FOLDS, "repeats": cfg.TUNE_CV_REPEATS, "metric": "log_loss"},
+    "tuning_cv": {"folds": cfg.TUNE_CV_FOLDS, "metric": "log_loss"},
     "lr": lr_result,
-    "xgb_primary": main_run,
-    "xgb_stability": [
-        {
-            "search_seed": run["search_seed"],
-            "best_cv_logloss": run["best_cv_logloss"],
-            "best_params": run["best_params"],
-            "best_n_trees": run["best_n_trees"],
-        }
-        for run in xgb_runs
-    ],
-    "xgb_stability_gap": stability_gap,
+    "xgb": xgb_result,
 }
 
 cfg.LOG_DIR.mkdir(parents=True, exist_ok=True)
