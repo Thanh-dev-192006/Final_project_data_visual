@@ -1,0 +1,15 @@
+# Python 3.12 (cnsplots fails to install on 3.13: autograd-gamma). Versions verified 2026-11-18.
+cnsplots==0.8.0
+scikit-learn==1.9.1
+xgboost==3.4.1
+pandas==2.3.3
+numpy==2.4.6
+joblib
+# notebooks (narrative layer, executed headlessly by run_all.sh)
+nbconvert
+nbformat
+nbclient
+ipykernel
+matplotlib
+# tests
+pytest
