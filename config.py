@@ -1,25 +1,16 @@
 """Central configuration: every seed and tunable parameter lives here (and only here)."""
-import os
 from pathlib import Path
 
 # ---------- Reproducibility ----------
-MAIN_SEED = 42
-SEED = int(os.environ.get("CHURN_SEED", MAIN_SEED))  # robustness runs: CHURN_SEED=123 or 2026
-ROBUSTNESS_SEEDS = [42, 123, 2026]  # re-run pipeline with each as a robustness check
+SEED = 42
 
 # ---------- Paths ----------
 ROOT = Path(__file__).resolve().parent
-RAW_CSV = ROOT / "data" / "raw" / "WA_Fn-UseC_-Telco-Customer-Churn.csv"  # shared by all seeds
+RAW_CSV = ROOT / "data" / "raw" / "WA_Fn-UseC_-Telco-Customer-Churn.csv"
 FIG_DIR = ROOT / "figures"
 
-# Main seed: the usual folders. Any other seed: its own folders (results/seed_123/...), so nothing is overwritten.
-if SEED == MAIN_SEED:
-    PROCESSED_DIR = ROOT / "data" / "processed"
-    RESULTS_DIR = ROOT / "results"
-else:
-    PROCESSED_DIR = ROOT / "data" / "processed" / f"seed_{SEED}"
-    RESULTS_DIR = ROOT / "results" / f"seed_{SEED}"
-
+PROCESSED_DIR = ROOT / "data" / "processed"
+RESULTS_DIR = ROOT / "results"
 PRED_DIR = RESULTS_DIR / "predictions"
 TABLE_DIR = RESULTS_DIR / "tables"
 LOG_DIR = RESULTS_DIR / "logs"
@@ -35,35 +26,29 @@ COLLAPSE_NO_SERVICE = True
 
 # ---------- Split / CV ----------
 TEST_SIZE = 0.20
-CV_FOLDS = 5
-CV_REPEATS = 3
+CV_FOLDS = 10
+CV_REPEATS = 1
 
 # ---------- Tuning (objective: log-loss for BOTH models) ----------
-
 TUNE_METRIC = "neg_log_loss"
 TUNE_CV_FOLDS = 5  # stratified, same folds for every config
-TUNE_CV_REPEATS = 1
 
-# LR: L2 only, one hyperparameter C (inverse penalty strength). Plain grid, ~20 values.
+# LR: L2 only, one hyperparameter C (inverse penalty strength). Plain grid, 20 values.
 LR_C_GRID = [10.0 ** (-3 + 5 * i / 19) for i in range(20)]  # 1e-3 .. 1e2, log-spaced
 LR_DEFAULT_C = 1.0  # baseline row
 
-# XGBoost: random search. Spec = (kind, low, high); kinds: int, uniform, loguniform.
-XGB_N_ITER = 40  # 30-50
-XGB_MAX_TREES = 2000  # cap; actual number chosen by early stopping on each fold's validation part
-XGB_EARLY_STOPPING_ROUNDS = 50
+# XGBoost: symmetric random search over 40 configs (fixed learning rate, no early stopping in CV).
+# Spec = (kind, low, high); kinds: int, uniform, loguniform.
+XGB_N_ITER = 40
+XGB_LEARNING_RATE = 0.05
 XGB_PARAM_SPACE = {
+    "n_estimators": ("int", 50, 400),
     "max_depth": ("int", 2, 6),
-    "learning_rate": ("loguniform", 0.01, 0.2),
     "subsample": ("uniform", 0.6, 1.0),
     "colsample_bytree": ("uniform", 0.5, 1.0),
     "min_child_weight": ("int", 1, 10),
     "reg_lambda": ("loguniform", 0.1, 10.0),
 }
-# Final refit on full train uses the mean best iteration across folds.
-# Optional search-stability check: repeat the search with these seeds; best CV log-loss should be close.
-# The first one is the run seed (used for the final model); the second must differ from it.
-SEARCH_STABILITY_SEEDS = [SEED, 123 if SEED != 123 else 42]
 
 # Baseline rows for Table 1: default-hyperparameter LR (C=1) and default XGBoost (library defaults).
 
@@ -71,11 +56,7 @@ SEARCH_STABILITY_SEEDS = [SEED, 123 if SEED != 123 else 42]
 TOPK_TABLE = [0.10, 0.20, 0.30]  # k% for Table 2
 TOPK_SWEEP = (0.05, 0.50, 0.01)  # start, stop, step for the Fig 4b curve
 TOPK_FIXED_CM = 0.20  # operating point fixed in advance for confusion matrices
-TARGET_RECALLS = [0.60, 0.70, 0.80]
 DEFAULT_THRESHOLD = 0.5
-
-# ---------- Reading rule for RQ1 (fixed before seeing results) ----------
-# Delta is "clear" if positive in most folds AND |mean delta| > SD of delta across folds.
 
 # ---------- Explanation (permutation importance, step 05b) ----------
 PERMUTATION_REPEATS = 10

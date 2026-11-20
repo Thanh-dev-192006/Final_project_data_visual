@@ -104,42 +104,6 @@ def test_topk_with_ties_uses_input_order():
     assert metrics.topk_lift(y, p, 0.5) == pytest.approx(1.0)
 
 
-# ---------- threshold for target recall ----------
-
-def test_threshold_for_target_recall_by_hand():
-    y = [1, 1, 1, 1, 0, 0]
-    p = [0.9, 0.8, 0.6, 0.4, 0.7, 0.2]
-    # churner probabilities, highest first: 0.9, 0.8, 0.6, 0.4
-    assert metrics.threshold_for_target_recall(y, p, 0.5) == pytest.approx(0.8)   # need 2
-    assert metrics.threshold_for_target_recall(y, p, 0.6) == pytest.approx(0.6)   # need ceil(2.4) = 3
-    assert metrics.threshold_for_target_recall(y, p, 1.0) == pytest.approx(0.4)   # need 4
-
-
-def test_threshold_for_target_recall_is_highest_and_reaches_target():
-    rng = np.random.default_rng(0)
-    p = rng.random(200)
-    y = (rng.random(200) < p).astype(int)
-
-    for target in [0.6, 0.7, 0.8]:
-        threshold = metrics.threshold_for_target_recall(y, p, target)
-
-        achieved = metrics.recall(y, metrics.flag_by_threshold(p, threshold))
-        assert achieved >= target
-
-        # the next higher probability value in the data gives a recall below the target
-        higher = np.sort(p[p > threshold])
-        next_threshold = higher[0]
-        lower_recall = metrics.recall(y, metrics.flag_by_threshold(p, next_threshold))
-        assert lower_recall < target
-
-
-def test_threshold_for_target_recall_with_ties():
-    y = [1, 1, 1, 1]
-    p = [0.5, 0.5, 0.5, 0.2]
-    # need 3 of 4 at target 0.75 -> threshold 0.5, recall = 3/4
-    assert metrics.threshold_for_target_recall(y, p, 0.75) == pytest.approx(0.5)
-
-
 # ---------- improvement sign ----------
 
 def test_improvement_higher_is_better():
