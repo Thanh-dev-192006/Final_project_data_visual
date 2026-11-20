@@ -5,7 +5,7 @@ LR = logistic regression, XGB = XGBoost (both tuned). Fig 2 is hand-drawn and ha
 
 **Fig. 1. Churn is concentrated in month-to-month, fibre-optic, electronic-check and short-tenure customers.**
 Training set, n = 5,634 customers, overall churn rate 26.5% (dashed line). (a–c) Churn rate by contract type
-(month-to-month 42.7%, one year 11.1%, two year 2.9%), internet service (fibre optic 42.1%, DSL 18.7%, no internet 7.3%)
+(month-to-month 42.7%, one year 11.1%, two year 2.9%), internet service (fibre optic 42.1%, DSL 18.7%, no internet 7.2%)
 and payment method (electronic check 45.7%, mailed check 19.3%, bank transfer 16.2%, credit card 14.9%); n per category is
 given next to each label. (d) Tenure distribution of churned (n = 1,495) and stayed customers, each as a share of its own group
 in 6-month bins; median tenure is 10 months for churned and 38 months for stayed customers.

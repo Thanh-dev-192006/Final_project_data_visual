@@ -341,3 +341,10 @@ def test_figures_exist_and_obsolete_files_removed():
     assert not (cfg.FIG_DIR / "fig3_test.pdf").exists()
     assert not (cfg.FIG_DIR / "fig3_test.png").exists()
     assert not (cfg.TABLE_DIR / "lr_odds_ratios.csv").exists()
+
+
+def test_fig1_no_internet_caption_matches_train_rate(train):
+    """Fig 1 caption must match the exact 1-decimal churn rate of no-internet customers in train."""
+    rate = train.loc[train["InternetService"] == "No", cfg.TARGET].mean() * 100
+    captions = (cfg.RESULTS_DIR / "figure_captions.md").read_text(encoding="utf-8")
+    assert f"no internet {rate:.1f}%" in captions
