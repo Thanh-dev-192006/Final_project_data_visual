@@ -161,6 +161,7 @@ def draw_fold_delta_panel(ax):
     deltas = deltas[deltas["metric"].isin(names)].copy()
     deltas["Metric"] = deltas["metric"].map(names)
 
+    np.random.seed(cfg.SEED)
     cns.stripplot(
         data=deltas, x="Metric", y="delta", order=list(names.values()),
         showmeans=True, showmedian=False, size=3, color=cfg.COLOR_DELTA, ax=ax,

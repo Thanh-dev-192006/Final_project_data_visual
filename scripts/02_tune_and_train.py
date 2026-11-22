@@ -77,4 +77,4 @@ log = {
 cfg.LOG_DIR.mkdir(parents=True, exist_ok=True)
 (cfg.LOG_DIR / "tuning.json").write_text(json.dumps(log, indent=2), encoding="utf-8")
 
-print("Saved models to results/models/ and log to results/logs/tuning.json")
+print(f"Saved models to {cfg.MODEL_DIR} and log to {cfg.LOG_DIR / 'tuning.json'}")
