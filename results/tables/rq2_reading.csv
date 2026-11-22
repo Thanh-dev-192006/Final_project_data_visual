@@ -1,2 +1,2 @@
 pair,n_k_values,fraction_k_positive,min_mean_delta_recall,max_mean_delta_recall,reading,sign_change_at_k_percent
-XGB vs LR (tuned),46,0.7391304347826086,-0.006689038031319905,0.012026845637583891,conditional,9 11 13 18 20 23 36 38
+XGB vs LR (tuned),46,0.7391304347826086,-0.004004474272930636,0.012049217002237145,conditional,9 15 16 18 22 24 33 34 37 38

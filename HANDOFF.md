@@ -82,7 +82,7 @@ Tool: **Python + cnsplots** (lecturer's library).
 - Save predictions: (a) OOF on train (`row, fold, y_true, LR, XGB, LR_default, XGB_default`), (b) test (`y_true, LR, XGB, LR_default, XGB_default`).
 
 ### 4.a Regularisation (must be explainable in paper and defence)
-- **LR: L2 only [CONFIRMED].** Objective = log-loss + penalty on coefficient size. sklearn knob `C` = inverse penalty strength (small C = strong). Standardise first (penalty is scale-sensitive). Needed because correlated features (`TotalCharges` ≈ tenure × `MonthlyCharges`; internet add-on groups) make coefficients unstable. L2 not L1/elastic net so all features stay.
+- **LR: L2 only [CONFIRMED].** Objective = log-loss + penalty on coefficient size. sklearn knob `C` = inverse penalty strength (small C = strong). Standardise first (penalty is scale-sensitive). Needed because correlated features (`TotalCharges` ≈ tenure × `MonthlyCharges`; internet add-on groups) make coefficients unstable. L2 not L1/elastic net so all features stay. **[CHANGED 2026-11-23] Finding:** tuning log-loss is flat for `C` from ~10 up to `1e4` (0.4165), and default `C = 1` gives 0.4167, so LR is effectively *unregularised* here; the penalty is not what makes LR work. Say this plainly; do not claim L2 was needed.
 - **XGBoost [CONFIRMED]:** per tree `max_depth`, `min_child_weight`; per leaf `reg_lambda`; whole ensemble `n_estimators` at fixed `learning_rate = 0.05`; randomness `subsample`, `colsample_bytree`. `gamma`, `reg_alpha` left at defaults. Defence line: "limit each tree, soften each leaf, learn slowly with fixed steps".
 - Regularisation affects calibration (strong L2 → under-confident; overfit deep trees → over-confident). This is why tuning uses log-loss and why it links to RQ2.
 
@@ -93,16 +93,18 @@ Tool: **Python + cnsplots** (lecturer's library).
 
 | Model | Parameter | Range |
 |---|---|---|
-| LR | `C` | log grid `1e-3..1e2`, 20 values (plain grid) |
+| LR | `C` | log grid `1e-3..1e4`, 27 values (plain grid) |
 | XGB | `learning_rate` | fixed `0.05` |
 | XGB | `n_estimators` | `50–400` |
-| XGB | `max_depth` | `2–6` |
-| XGB | `subsample` | `0.6–1.0` |
+| XGB | `max_depth` | `1–6` |
+| XGB | `subsample` | `0.5–1.0` |
 | XGB | `colsample_bytree` | `0.5–1.0` |
-| XGB | `min_child_weight` | `1–10` |
-| XGB | `reg_lambda` | `0.1–10` (log) |
+| XGB | `min_child_weight` | `1–30` |
+| XGB | `reg_lambda` | `0.1–100` (log) |
 
 - **Baseline rows in Table 1:** default LR (`C = 1.0`) and default XGBoost (`100` trees, `max_depth = 6`, `lr = 0.3`) next to tuned versions, to show how much of XGB's gain over default comes from tuning/regularisation.
+- **[CHANGED 2026-11-23] Search space widened** after the first run hit its bounds (`max_depth` 2 = lower bound, `min_child_weight` 10 = upper bound, LR `C` best next to `1e2`). After widening, no best value sits on a bound (best `max_depth = 1`, `min_child_weight = 5`, `reg_lambda = 0.80`, `C = 70`). The winning XGBoost uses depth-1 trees (stumps) = an additive model with no interactions: say this when explaining *why* its gain is small.
+- **Tuning asymmetry (stated limitation):** XGB gets 40 trials over 6 parameters, LR 27 values over 1, so XGB's selection optimism is larger. No nested CV (scope). Evidence it is small: the test-set gap (log-loss Δ +0.0078) is not smaller than the OOF gap (+0.0048).
 - Pitfalls: never tune on test; best-of-many selection is optimistic, hence the hold-out test set.
 
 ---
@@ -121,7 +123,7 @@ Tool: **Python + cnsplots** (lecturer's library).
 
 Compare tuned LR and tuned XGBoost at practical operating points rather than a single default cutoff:
 1. **Same budget (top-k%):** contact the top k% of customers by predicted risk; `k ∈ {10%, 20%, 30%}` in Table 2, sweep `5%–50%` (step 1%) for Fig 4b. Report recall, precision, F1, specificity, accuracy, lift. Rank-based and directly tied to retention campaign budget.
-2. **Threshold 0.5:** included as a reference row in Table 2 to illustrate why comparing raw thresholds can be unequal (LR flags 22.5% of test customers vs XGB 20.8%).
+2. **Threshold 0.5:** included as a reference row in Table 2 to illustrate why comparing raw thresholds can be unequal (LR flags 22.5% of test customers vs XGB 21.1%).
 *(The `recall-target` 60/70/80% branch was removed in the 2026-11-21 simplification to keep Table 2, `table2_delta`, and oral presentation unified.)*
 
 - **Fig 4:** (a) precision/recall/F1 vs threshold (`0.01..0.80` on 10-fold OOF); (b) Δ recall vs k% with mean and ±1 SD band over 10 OOF folds; (c) confusion matrices at **top 20% fixed in advance** on the test set (`n = 1,409`).
@@ -143,9 +145,9 @@ Confusion matrix here: TP = churner flagged; FP = flagged unnecessarily (contact
 
 - Confusion matrix: Fig 4c plus worked example in Fig 2.
 - **Permutation importance on the test set for both models (`Fig 5a`):** drop in PR-AUC when shuffling one **original column** as a unit (repeated 10 times).
-  - **Oral-defence collinearity note:** Because billing and internet variables (`InternetService`, `MonthlyCharges`, `TotalCharges`) are strongly correlated, L2-regularised LR assigns large offsetting weights across them; shuffling a single column breaks that linear cancellation and produces much larger PR-AUC drops (`InternetService` 0.312, `tenure` 0.247, `MonthlyCharges` 0.188) than XGBoost (`tenure` 0.141, `Contract` 0.073, `InternetService` 0.061), where tree splits can partially compensate through correlated surrogates.
+  - **Oral-defence collinearity note:** Because billing and internet variables (`InternetService`, `MonthlyCharges`, `TotalCharges`) are strongly correlated, LR (almost unregularised, see 4.a) assigns large offsetting weights across them; shuffling a single column breaks that linear cancellation and produces much larger PR-AUC drops (`InternetService` 0.314, `tenure` 0.247, `MonthlyCharges` 0.190) than XGBoost (`tenure` 0.163, `InternetService` 0.076, `Contract` 0.070), where tree splits can partially compensate through correlated surrogates.
   - Do not compare XGB gain importance with LR coefficients.
-- **Churn by tenure (`Fig 5b`):** observed churn rate vs mean predicted probability across 5 tenure bins (`0–6`, `7–12`, `13–24`, `25–48`, `49–72` months) on test — visually contrasts XGBoost's steeper early-tenure fit (`0–6`: obs `0.556`, XGB `0.519`, LR `0.478`; `7–12`: obs `0.304`, XGB `0.352`, LR `0.391`).
+- **Churn by tenure (`Fig 5b`):** observed churn rate vs mean predicted probability across 5 tenure bins (`0–6`, `7–12`, `13–24`, `25–48`, `49–72` months) on test — visually contrasts XGBoost's steeper early-tenure fit (`0–6`: obs `0.556`, XGB `0.508`, LR `0.478`; `7–12`: obs `0.304`, XGB `0.349`, LR `0.391`).
 - *(25-row `lr_odds_ratios.csv` dropped in 2026-11-21 simplification.)*
 
 ---
@@ -223,7 +225,7 @@ Conventions:
 
 Related work needs real sources (DOIs) on: telecom churn prediction; LR vs gradient boosting on Telco; threshold/operating-point evaluation; calibration. **Never invent citations.** Cite dataset and software (scikit-learn, XGBoost, **Rashidi, F. (2026). cnsplots** **[UNVERIFIED]** details).
 
-Limitations to include: class imbalance (~26.5%), no nested CV (tuning uses the same 5,634 train rows), single dataset and single 80/20 test split, no explicit contact cost / customer lifetime value model, correlated features in permutation importance.
+Limitations to include: class imbalance (~26.5%), no nested CV (tuning uses the same 5,634 train rows), single dataset and single 80/20 test split, no explicit contact cost / customer lifetime value model, correlated features in permutation importance, XGB receives a larger tuning budget than LR (selection optimism, no nested CV), 13 test rows share features with a train row.
 
 ---
 
@@ -263,24 +265,25 @@ Pipeline flow: `raw -> processed -> predictions -> tables -> figures`. All scrip
 | 06 Figures | `scripts/06_make_figures.py` | done, current | `fig1, fig3, fig4, fig5` (`.pdf` + `.png`), `figure_captions.md` |
 | Walkthrough | `notebooks/01_results_walkthrough.ipynb` | done, executed clean | Consolidated narrative notebook |
 
-### Current verified numbers (seed 42, simplified pipeline)
+### Current verified numbers (seed 42, search space widened 2026-11-23)
 
 - **Tuning (5-fold CV log-loss):**
-  - `LR_tuned`: `C = 54.556`, CV log-loss = `0.41648`.
-  - `XGB_tuned`: `learning_rate = 0.05`, `n_estimators = 224`, `max_depth = 2`, `subsample = 0.6617`, `colsample_bytree = 0.8415`, `min_child_weight = 10`, `reg_lambda = 8.6103`, CV log-loss = `0.41116`.
+  - `LR_tuned`: `C = 70.17`, CV log-loss = `0.41649` (flat plateau for `C` in ~10..1e4; default `C = 1` = `0.41672`).
+  - `XGB_tuned`: `learning_rate = 0.05`, `n_estimators = 379`, `max_depth = 1`, `subsample = 0.848`, `colsample_bytree = 0.723`, `min_child_weight = 5`, `reg_lambda = 0.803`, CV log-loss = `0.41110`.
 - **RQ1 (10-fold OOF mean ± SD; test in brackets):**
-  - `PR-AUC`: LR `0.6635 ± 0.0325` (`0.6269`), XGB `0.6727 ± 0.0357` (`0.6670`), Δ = `+0.0092 ± 0.0111` (8/10 folds positive; test `+0.0401`). Dummy = `0.2654`.
-  - `ROC-AUC`: LR `0.8462 ± 0.0158` (`0.8409`), XGB `0.8501 ± 0.0159` (`0.8485`), Δ = `+0.0039 ± 0.0072` (7/10 folds positive; test `+0.0076`).
-  - `Log-loss`: LR `0.4165 ± 0.0173` (`0.4217`), XGB `0.4108 ± 0.0177` (`0.4122`), Δ = `+0.0057 ± 0.0081` (8/10 folds positive; test `+0.0096`).
-  - `Brier`: LR `0.1349 ± 0.0066` (`0.1387`), XGB `0.1331 ± 0.0068` (`0.1345`), Δ = `+0.0018 ± 0.0029` (7/10 folds positive; test `+0.0042`).
-  - **Defaults comparison:** `XGB_default` severely overfits (10-fold log-loss `0.4674` vs `LR_default` `0.4168`, 0/10 folds positive), confirming that tuning/regularisation explains most of XGB's improvement over an untuned baseline.
-- **RQ2 (Top-k% budgets & threshold 0.5):**
-  - Sweep `k = 5–50%`: XGB mean recall exceeds LR at 34/46 budgets (`73.9%`), range `-0.0067` to `+0.0120`, changing sign at `k = 9, 11, 13, 18, 20, 23, 36, 38` → reading: **conditional**.
-  - Test top 20%: LR recall `0.4973` / precision `0.6596` (`TP 186, FP 96, FN 188, TN 939`); XGB recall `0.5027` / precision `0.6667` (`TP 188, FP 94, FN 186, TN 941`) — only 2 more churners caught out of 1,409 test customers.
-  - Threshold 0.5 (reference): LR flags `22.5%` (recall `0.5481`, precision `0.6467`) vs XGB flags `20.8%` (recall `0.5187`, precision `0.6621`).
+  - `PR-AUC`: LR `0.6635 ± 0.0325` (`0.6271`), XGB `0.6704 ± 0.0355` (`0.6670`), Δ = `+0.0068 ± 0.0118` (8/10 folds positive; test `+0.0399`). Dummy = `0.2654`.
+  - `ROC-AUC`: LR `0.8462 ± 0.0159` (`0.8409`), XGB `0.8498 ± 0.0158` (`0.8461`), Δ = `+0.0036 ± 0.0060` (8/10; test `+0.0052`).
+  - `Log-loss`: LR `0.4165 ± 0.0173` (`0.4218`), XGB `0.4117 ± 0.0165` (`0.4140`), Δ = `+0.0048 ± 0.0069` (8/10; test `+0.0078`).
+  - `Brier`: LR `0.1349 ± 0.0066` (`0.1387`), XGB `0.1336 ± 0.0064` (`0.1354`), Δ = `+0.0013 ± 0.0027` (6/10; test `+0.0033`).
+  - Test PR-AUC Δ is ~6x the OOF Δ; test has only 374 churners, so do not use it as the headline.
+  - **Defaults:** `XGB_default` overfits (10-fold log-loss `0.4674` vs `LR_default` `0.4168`).
+- **RQ2:**
+  - Sweep `k = 5–50%`: XGB mean recall exceeds LR at 34/46 budgets (`73.9%`), range `-0.0040` to `+0.0120`, sign changes at `k = 9, 15, 16, 18, 22, 24, 33, 34, 37, 38` -> reading: **conditional** (sign-only rule, no noise threshold: treat as "differences within noise").
+  - Test top 20%: LR `TP 186, FP 96, FN 188, TN 939`; XGB `TP 187, FP 95, FN 187, TN 940` (1 churner difference).
+  - Threshold 0.5 (reference): LR flags `22.5%` (recall `0.5481`, precision `0.6467`) vs XGB `21.1%` (recall `0.5241`, precision `0.6599`).
 - **Explanation (test set, n = 1,409):**
-  - Permutation importance (PR-AUC drop) top 3: LR `InternetService 0.3119`, `tenure 0.2467`, `MonthlyCharges 0.1881`; XGB `tenure 0.1408`, `Contract 0.0729`, `InternetService 0.0607`.
-  - Tenure fit (`0–6` months): observed `0.5563`, LR `0.4780`, XGB `0.5192`; (`7–12` months): observed `0.3043`, LR `0.3912`, XGB `0.3519`.
+  - Permutation importance top 3: LR `InternetService 0.3136`, `tenure 0.2467`, `MonthlyCharges 0.1896`; XGB `tenure 0.1632`, `InternetService 0.0762`, `Contract 0.0701`. The "collinearity amplifies LR" reading is a hypothesis, not tested.
+  - Tenure fit (`0–6`): observed `0.5563`, LR `0.4781`, XGB `0.5079`; (`7–12`): observed `0.3043`, LR `0.3914`, XGB `0.3492`.
 
 ---
 
@@ -312,3 +315,4 @@ Pipeline flow: `raw -> processed -> predictions -> tables -> figures`. All scrip
     - Removed `give_reading()` / `"reading"` binary column from `04_rq1_metrics.py`, removed `recall-target` branch (`threshold_for_target_recall`, `TARGET_RECALLS`) from `src/metrics.py` and `05_rq2_operating_points.py`, removed `lr_odds_ratios.csv` from `05b` (and fixed `cfg.MODEL_DIR`), removed `fig3_test` and balanced Fig 4 row 2 confusion matrices in `06_make_figures.py`.
     - Removed Step 07 (`07_robustness_summary.py`, `run_robustness.sh`, multi-seed folders) and consolidated 8 intermediate notebooks into `notebooks/01_results_walkthrough.ipynb` (keeping `00_eda.ipynb`).
     - Added `tests/test_models.py`, updated `tests/test_metrics.py` and `tests/test_pipeline_integrity.py`, synced `results/figure_captions.md`, `run_all.sh`, and `README.md`.
+22. **2026-11-23 (audit follow-up):** widened search space (LR `C` `1e-3..1e4` 27 values; XGB `max_depth` 1–6, `subsample` 0.5–1, `min_child_weight` 1–30, `reg_lambda` 0.1–100) because the best values sat on the old bounds; re-ran steps 02–06, all numbers, figures and captions refreshed. New findings recorded in 4.a/4.b: LR is effectively unregularised; winning XGB is depth-1 stumps; tuning asymmetry stated as limitation. Section 13 limitations updated.

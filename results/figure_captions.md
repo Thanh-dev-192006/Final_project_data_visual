@@ -13,22 +13,22 @@ in 6-month bins; median tenure is 10 months for churned and 38 months for stayed
 **Fig. 3. XGBoost is slightly ahead of logistic regression across threshold-free metrics, with fold-to-fold variation comparable to the mean gain.**
 (a) ROC, (b) precision–recall (dashed line = no-skill, prevalence 0.27) and (c) calibration curves (10 quantile bins) from 10-fold
 out-of-fold predictions on the training set (n = 5,634, each customer predicted once); AUC, AP and Brier score are shown in the legends
-(Brier: LR 0.135, XGB 0.133). (d) Per-fold improvement of XGB over LR (tuned models, 10 folds; dots = folds, ring = mean).
+(Brier: LR 0.135, XGB 0.134). (d) Per-fold improvement of XGB over LR (tuned models, 10 folds; dots = folds, ring = mean).
 Sign convention: positive = XGBoost better (PR-AUC and ROC-AUC: XGB minus LR; log-loss and Brier: LR minus XGB).
-Mean improvement (SD over 10 folds; folds positive): PR-AUC 0.0092 (0.0111; 8/10), ROC-AUC 0.0039 (0.0072; 7/10),
-log-loss 0.0057 (0.0081; 8/10), Brier 0.0018 (0.0029; 7/10).
+Mean improvement (SD over 10 folds; folds positive): PR-AUC 0.0068 (0.0118; 8/10), ROC-AUC 0.0036 (0.0060; 8/10),
+log-loss 0.0048 (0.0069; 8/10), Brier 0.0013 (0.0027; 6/10).
 
 **Fig. 4. XGBoost's recall advantage depends on the operating point: positive at 34 of 46 budgets tested, small in magnitude, and reversing sign across k.**
 (a) Precision (solid), recall (dashed) and F1 (dotted) against the decision threshold from 10-fold out-of-fold training predictions
 (threshold axis stops at 0.8). (b) Improvement in recall (XGB minus LR; positive = XGBoost better) when contacting the top k%
 of customers by predicted risk, k = 5–50%. Line = mean over 10 folds, band = +-1 SD, grey dotted lines = k = 10, 20, 30%.
-Mean improvement ranges from -0.0067 to +0.0120 and changes sign at k = 9, 11, 13, 18, 20, 23, 36 and 38% (reading: conditional).
+Mean improvement ranges from -0.0040 to +0.0120 and changes sign at k = 9, 15, 16, 18, 22, 24, 33, 34, 37 and 38% (reading: conditional).
 (c) Confusion matrices at the top 20% flagged (fixed in advance) on the hold-out test set (n = 1,409), same colour scale:
-LR TP 186, FP 96, FN 188, TN 939; XGB TP 188, FP 94, FN 186, TN 941.
+LR TP 186, FP 96, FN 188, TN 939; XGB TP 187, FP 95, FN 187, TN 940.
 
 **Fig. 5. Both models rely on tenure, internet service and contract, and follow the observed drop in churn with tenure.**
 (a) Permutation importance on the test set (n = 1,409): drop in PR-AUC when one original column is shuffled, mean +-1 SD over 10
-repeats; features shown are the union of top 10 of either model. LR: InternetService 0.312, tenure 0.247, MonthlyCharges 0.188.
-XGB: tenure 0.141, Contract 0.073, InternetService 0.061. Note: correlated billing and internet features amplify LR's single-column
+repeats; features shown are the union of top 10 of either model. LR: InternetService 0.314, tenure 0.247, MonthlyCharges 0.190.
+XGB: tenure 0.163, InternetService 0.076, Contract 0.070. Note: correlated billing and internet features amplify LR's single-column
 permutation drops compared with XGBoost. (b) Observed churn rate and mean predicted churn probability by tenure group on the test set;
-in the 0–6 month group the observed rate is 0.556 (LR 0.478, XGB 0.519), and in the 49–72 month group 0.078 (LR 0.081, XGB 0.094).
+in the 0–6 month group the observed rate is 0.556 (LR 0.478, XGB 0.508), and in the 49–72 month group 0.078 (LR 0.081, XGB 0.097).

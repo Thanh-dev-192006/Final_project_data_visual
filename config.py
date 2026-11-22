@@ -34,7 +34,7 @@ TUNE_METRIC = "neg_log_loss"
 TUNE_CV_FOLDS = 5  # stratified, same folds for every config
 
 # LR: L2 only, one hyperparameter C (inverse penalty strength). Plain grid, 20 values.
-LR_C_GRID = [10.0 ** (-3 + 5 * i / 19) for i in range(20)]  # 1e-3 .. 1e2, log-spaced
+LR_C_GRID = [10.0 ** (-3 + 7 * i / 26) for i in range(27)]  # 1e-3 .. 1e4, log-spaced (27 values)
 LR_DEFAULT_C = 1.0  # baseline row
 
 # XGBoost: symmetric random search over 40 configs (fixed learning rate, no early stopping in CV).
@@ -43,11 +43,11 @@ XGB_N_ITER = 40
 XGB_LEARNING_RATE = 0.05
 XGB_PARAM_SPACE = {
     "n_estimators": ("int", 50, 400),
-    "max_depth": ("int", 2, 6),
-    "subsample": ("uniform", 0.6, 1.0),
+    "max_depth": ("int", 1, 6),
+    "subsample": ("uniform", 0.5, 1.0),
     "colsample_bytree": ("uniform", 0.5, 1.0),
-    "min_child_weight": ("int", 1, 10),
-    "reg_lambda": ("loguniform", 0.1, 10.0),
+    "min_child_weight": ("int", 1, 30),
+    "reg_lambda": ("loguniform", 0.1, 100.0),
 }
 
 # Baseline rows for Table 1: default-hyperparameter LR (C=1) and default XGBoost (library defaults).
