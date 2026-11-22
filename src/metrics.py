@@ -148,29 +148,7 @@ def topk_lift(y, p, k):
 
 
 # ---------------------------------------------------------------------------
-# 5. Threshold that reaches a target recall
-# ---------------------------------------------------------------------------
-
-def threshold_for_target_recall(y, p, target):
-    """The HIGHEST threshold t such that flagging p >= t gives recall >= target.
-
-    Recall only changes at the probabilities of churners. Let need = ceil(target * number_of_churners).
-    The answer is the need-th highest probability among churners: flagging p >= that value
-    catches at least `need` churners (more if there are ties), and any higher threshold catches fewer.
-    Computed only on the y and p given (never pass test data to choose a threshold).
-    """
-    y = np.asarray(y).astype(int)
-    p = np.asarray(p)
-
-    churner_probabilities = np.sort(p[y == 1])[::-1]    # highest first
-    need = number_to_flag(target, len(churner_probabilities))
-    need = max(need, 1)
-
-    return float(churner_probabilities[need - 1])
-
-
-# ---------------------------------------------------------------------------
-# 6. Improvement of XGBoost over LR (positive = XGB better)
+# 5. Improvement of XGBoost over LR (positive = XGB better)
 # ---------------------------------------------------------------------------
 
 HIGHER_IS_BETTER = ["pr_auc", "roc_auc", "accuracy", "precision", "recall", "f1", "specificity", "lift"]

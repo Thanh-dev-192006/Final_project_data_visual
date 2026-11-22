@@ -5,7 +5,7 @@ Design in plain words:
   Because the preparation lives inside the pipeline, it is learned on training rows only.
 - Both models see the same columns and the same one-hot encoding.
   Only Logistic Regression scales the numeric columns (its penalty depends on the scale).
-- Both models are tuned with the same score (log-loss) on the same folds.
+- Both models are tuned symmetrically with the same score (log-loss) on the same folds.
 - No class weights, no resampling: they would distort the predicted probabilities (needed for RQ2).
 """
 
@@ -13,7 +13,7 @@ import numpy as np
 from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import log_loss
-from sklearn.model_selection import RepeatedStratifiedKFold
+from sklearn.model_selection import StratifiedKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from xgboost import XGBClassifier
@@ -98,14 +98,13 @@ def build_lr(X, C):
     ])
 
 
-def make_xgb_classifier(params, n_trees, early_stopping_rounds=None):
-    """XGBoost classifier. Every tuned setting is written out so it is visible."""
+def make_xgb_classifier(params):
+    """XGBoost classifier. Empty dict gives library defaults (100 trees, depth 6, lr 0.3)."""
     return XGBClassifier(
         objective="binary:logistic",
         eval_metric="logloss",
         tree_method="hist",
-        n_estimators=n_trees,
-        early_stopping_rounds=early_stopping_rounds,
+        n_estimators=params.get("n_estimators", 100),
         max_depth=params.get("max_depth", 6),
         learning_rate=params.get("learning_rate", 0.3),
         subsample=params.get("subsample", 1.0),
@@ -117,41 +116,55 @@ def make_xgb_classifier(params, n_trees, early_stopping_rounds=None):
     )
 
 
-def build_xgb(X, params, n_trees):
-    """XGBoost pipeline with a fixed number of trees. params={} gives the library defaults."""
+def build_xgb(X, params):
+    """XGBoost pipeline with parameters from params (or library defaults if empty)."""
     return Pipeline([
         ("prepare", make_xgb_preparation(X)),
-        ("model", make_xgb_classifier(params, n_trees)),
+        ("model", make_xgb_classifier(params)),
     ])
 
 
-def build_all_models(X, lr_C, xgb_params, xgb_trees):
+def build_all_models(X, lr_C, xgb_params):
     """The four models compared in this project, each NOT yet fitted.
 
     - LR_tuned / XGB_tuned : settings found by tuning (step 02)
-    - LR_default / XGB_default : baselines with library-style defaults (shows how much tuning helps)
+    - LR_default / XGB_default : baselines with library defaults (shows how much tuning helps)
     """
     return {
         "LR_tuned": build_lr(X, lr_C),
-        "XGB_tuned": build_xgb(X, xgb_params, xgb_trees),
+        "XGB_tuned": build_xgb(X, xgb_params),
         "LR_default": build_lr(X, cfg.LR_DEFAULT_C),
-        "XGB_default": build_xgb(X, {}, 100),
+        "XGB_default": build_xgb(X, {}),
     }
 
 
 # ---------------------------------------------------------------------------
-# 4. Cross-validation folds
+# 4. Cross-validation folds & shared scoring helper
 # ---------------------------------------------------------------------------
 
-def make_folds(y, n_splits, n_repeats, seed):
+def make_folds(y, n_splits, seed):
     """Make the stratified folds ONCE, as a list of (train_rows, validation_rows).
 
     The same list is reused for every config and both models, so comparisons are fair.
     """
-    splitter = RepeatedStratifiedKFold(n_splits=n_splits, n_repeats=n_repeats, random_state=seed)
+    splitter = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
     dummy_X = np.zeros(len(y))
 
     return list(splitter.split(dummy_X, y))
+
+
+def score_cv_logloss(model_factory, X, y, folds):
+    """Average and SD of validation log-loss across CV folds."""
+    scores = []
+
+    for train_rows, valid_rows in folds:
+        model = model_factory(X)
+        model.fit(X.iloc[train_rows], y.iloc[train_rows])
+
+        probability = model.predict_proba(X.iloc[valid_rows])[:, 1]
+        scores.append(log_loss(y.iloc[valid_rows], probability))
+
+    return float(np.mean(scores)), float(np.std(scores))
 
 
 # ---------------------------------------------------------------------------
@@ -160,16 +173,7 @@ def make_folds(y, n_splits, n_repeats, seed):
 
 def score_lr_for_one_C(X, y, folds, C):
     """Average validation log-loss of LR with this C, over all folds."""
-    scores = []
-
-    for train_rows, valid_rows in folds:
-        model = build_lr(X, C)
-        model.fit(X.iloc[train_rows], y.iloc[train_rows])
-
-        probability = model.predict_proba(X.iloc[valid_rows])[:, 1]
-        scores.append(log_loss(y.iloc[valid_rows], probability))
-
-    return float(np.mean(scores)), float(np.std(scores))
+    return score_cv_logloss(lambda cols: build_lr(cols, C), X, y, folds)
 
 
 def tune_lr(X, y, folds):
@@ -190,12 +194,12 @@ def tune_lr(X, y, folds):
 
 
 # ---------------------------------------------------------------------------
-# 6. Tuning XGBoost (random search)
+# 6. Tuning XGBoost (symmetric random search)
 # ---------------------------------------------------------------------------
 
 def draw_xgb_params(rng):
-    """Draw one random set of XGBoost settings from the ranges in config.XGB_PARAM_SPACE."""
-    params = {}
+    """Draw one random set of XGBoost settings from cfg.XGB_PARAM_SPACE with fixed learning rate."""
+    params = {"learning_rate": cfg.XGB_LEARNING_RATE}
 
     for name, (kind, low, high) in cfg.XGB_PARAM_SPACE.items():
         if kind == "int":
@@ -210,65 +214,25 @@ def draw_xgb_params(rng):
     return params
 
 
-def score_xgb_on_one_fold(X, y, train_rows, valid_rows, params):
-    """Fit XGBoost on one fold. Early stopping picks the number of trees using the validation rows.
-
-    Returns (validation log-loss, number of trees used).
-    """
-    # Learn the column preparation on the training rows only
-    preparation = make_xgb_preparation(X)
-    X_train = preparation.fit_transform(X.iloc[train_rows])
-    X_valid = preparation.transform(X.iloc[valid_rows])
-
-    classifier = make_xgb_classifier(
-        params,
-        n_trees=cfg.XGB_MAX_TREES,
-        early_stopping_rounds=cfg.XGB_EARLY_STOPPING_ROUNDS,
-    )
-    classifier.fit(
-        X_train, y.iloc[train_rows],
-        eval_set=[(X_valid, y.iloc[valid_rows])],
-        verbose=False,
-    )
-
-    best_score = float(classifier.best_score)
-    n_trees = int(classifier.best_iteration) + 1     # best_iteration starts counting at 0
-
-    return best_score, n_trees
-
-
 def score_xgb_config(X, y, folds, params):
-    """Average validation log-loss (and tree count) of one XGBoost setting over all folds."""
-    scores = []
-    tree_counts = []
-
-    for train_rows, valid_rows in folds:
-        score, n_trees = score_xgb_on_one_fold(X, y, train_rows, valid_rows, params)
-        scores.append(score)
-        tree_counts.append(n_trees)
-
-    return float(np.mean(scores)), float(np.std(scores)), int(round(np.mean(tree_counts)))
+    """Average validation log-loss of one XGBoost setting over all folds."""
+    return score_cv_logloss(lambda cols: build_xgb(cols, params), X, y, folds)
 
 
 def tune_xgb(X, y, folds, search_seed):
-    """Random search: try cfg.XGB_N_ITER random settings and keep the best one.
-
-    Note: early stopping uses each fold's validation rows, so these scores are slightly optimistic.
-    This applies to XGBoost only (LR has no such step). The test set is never used here.
-    """
+    """Random search: try cfg.XGB_N_ITER random settings and keep the best one."""
     rng = np.random.default_rng(search_seed)
     trials = []
 
     for trial_number in range(cfg.XGB_N_ITER):
         params = draw_xgb_params(rng)
-        mean_score, sd_score, n_trees = score_xgb_config(X, y, folds, params)
+        mean_score, sd_score = score_xgb_config(X, y, folds, params)
 
         trials.append({
             "trial": trial_number,
             "params": params,
             "cv_logloss": mean_score,
             "cv_logloss_sd": sd_score,
-            "mean_best_trees": n_trees,
         })
 
     best = min(trials, key=lambda row: row["cv_logloss"])
@@ -276,7 +240,6 @@ def tune_xgb(X, y, folds, search_seed):
     return {
         "search_seed": search_seed,
         "best_params": best["params"],
-        "best_n_trees": best["mean_best_trees"],
         "best_cv_logloss": best["cv_logloss"],
         "trials": trials,
     }

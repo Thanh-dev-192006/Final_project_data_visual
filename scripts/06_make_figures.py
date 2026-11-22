@@ -1,6 +1,6 @@
 """Step 06: draw Figures 1, 3, 4, 5 from saved files only (no model is fitted here).
 
-Reads:  data/processed/train.csv, results/predictions/*.csv, results/tables/*.csv
+Reads:  data/processed/train.csv, results/predictions/oof_train.csv, results/tables/*.csv
 Writes: figures/figN.pdf (vector, paper) and figures/figN.png (slides)
 Fig 2 is hand-drawn elsewhere.
 """
@@ -59,19 +59,14 @@ def read_table(name):
     return pd.read_csv(cfg.TABLE_DIR / f"{name}.csv")
 
 
-def first_repeat_predictions():
-    """OOF predictions of repeat 0 only, so each train customer appears once."""
+def oof_predictions():
+    """10-fold out-of-fold predictions on train (every customer appears once)."""
     oof = pd.read_csv(cfg.PRED_DIR / "oof_train.csv")
-    return oof[oof["repeat"] == 0][["y_true", "LR", "XGB"]]
-
-
-def test_predictions():
-    """Hold-out test predictions."""
-    return pd.read_csv(cfg.PRED_DIR / "test.csv")[["y_true", "LR", "XGB"]]
+    return oof[["y_true", "LR", "XGB"]]
 
 
 def set_unit_axis(ax, xlabel, ylabel):
-    """Set axis labels (variable + unit) and put the legend font in the common size."""
+    """Set axis labels (variable + unit)."""
     ax.set_xlabel(xlabel)
     ax.set_ylabel(ylabel)
 
@@ -166,16 +161,17 @@ def draw_fold_delta_panel(ax):
     deltas = deltas[deltas["metric"].isin(names)].copy()
     deltas["Metric"] = deltas["metric"].map(names)
 
+    np.random.seed(cfg.SEED)
     cns.stripplot(
         data=deltas, x="Metric", y="delta", order=list(names.values()),
         showmeans=True, showmedian=False, size=3, color=cfg.COLOR_DELTA, ax=ax,
     )
     ax.axhline(0, color="0.5", linewidth=0.6, linestyle="--")
-    set_unit_axis(ax, "Metric (15 folds, tuned models)", DELTA_LABEL)
+    set_unit_axis(ax, f"Metric ({cfg.CV_FOLDS} folds, tuned models)", DELTA_LABEL)
 
 
 def make_fig3(preds, name):
-    """Fig 3: a ROC, b PR, c calibration (from preds), d per-fold deltas."""
+    """Fig 3: a ROC, b PR, c calibration (from 10-fold OOF), d per-fold deltas."""
     mp = new_figure()
     ax = mp.panel("a", width=PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
     draw_roc_panel(ax, preds)
@@ -191,9 +187,9 @@ def make_fig3(preds, name):
 # ---------- Figure 4 helpers ----------
 
 def draw_threshold_panel(ax):
-    """Precision, recall and F1 against the decision threshold (OOF pooled), both models."""
+    """Precision, recall and F1 against the decision threshold (10-fold OOF), both models."""
     sweep = read_table("threshold_sweep")
-    sweep = sweep[sweep["source"] == "oof_pooled"]
+    sweep = sweep[sweep["source"] == "oof"]
     colors = {"LR": cfg.COLOR_LR, "XGB": cfg.COLOR_XGB}
     styles = {"precision": "-", "recall": "--", "f1": ":"}
 
@@ -212,17 +208,18 @@ def draw_threshold_panel(ax):
     ax.set_xlim(0, 0.8)
     ax.set_ylim(0, 1)
     ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=3, frameon=False, columnspacing=1.0)
-    set_unit_axis(ax, "Decision threshold (probability)", "Score (OOF train)")
+    set_unit_axis(ax, "Decision threshold (probability)", f"Score ({cfg.CV_FOLDS}-fold OOF)")
 
 
 def draw_topk_delta_panel(ax):
-    """Improvement in recall (XGB - LR) against k%, mean and +-1 SD band over 15 folds."""
+    """Improvement in recall (XGB - LR) against k%, mean and +-1 SD band over 10 folds."""
     folds = read_table("topk_sweep_oof_folds")
 
     summary = folds.groupby("k_percent")["delta_recall"].agg(["mean", "std"]).reset_index()
     ax.fill_between(summary["k_percent"], summary["mean"] - summary["std"], summary["mean"] + summary["std"],
-                    color=cfg.COLOR_DELTA, alpha=0.2, linewidth=0, label="Mean +- 1 SD over 15 folds")
-    ax.plot(summary["k_percent"], summary["mean"], color=cfg.COLOR_DELTA, linewidth=1, label="Mean over 15 folds")
+                    color=cfg.COLOR_DELTA, alpha=0.2, linewidth=0, label=f"Mean +- 1 SD over {cfg.CV_FOLDS} folds")
+    ax.plot(summary["k_percent"], summary["mean"], color=cfg.COLOR_DELTA, linewidth=1,
+            label=f"Mean over {cfg.CV_FOLDS} folds")
     ax.axhline(0, color="0.5", linewidth=0.6, linestyle="--")
     for k in cfg.TOPK_TABLE:
         ax.axvline(k * 100, color="0.7", linewidth=0.5, linestyle=":")
@@ -234,7 +231,7 @@ def draw_topk_delta_panel(ax):
 def draw_confusion_panel(ax, counts, model_name, vmax):
     """One confusion matrix from table counts; rows = true class, columns = flagged or not."""
     matrix = np.array([[counts["tn"], counts["fp"]], [counts["fn"], counts["tp"]]])
-    image = ax.imshow(matrix, cmap="Blues", vmin=0, vmax=vmax)
+    image = ax.imshow(matrix, cmap="Blues", vmin=0, vmax=vmax, aspect="auto")
 
     for row in range(2):
         for col in range(2):
@@ -261,9 +258,9 @@ def make_fig4():
     draw_threshold_panel(ax)
     ax = mp.panel("b", width=PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
     draw_topk_delta_panel(ax)
-    ax = mp.panel("c", width=PANEL_W_MM / 2, height=PANEL_W_MM / 2, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
+    ax = mp.panel("c", width=PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
     draw_confusion_panel(ax, confusion.loc["LR"], LABEL_LR, vmax)
-    ax = mp.panel(" ", width=PANEL_W_MM / 2, height=PANEL_W_MM / 2, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
+    ax = mp.panel(" ", width=PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
     draw_confusion_panel(ax, confusion.loc["XGB"], LABEL_XGB, vmax)
     save_figure("fig4")
 
@@ -331,9 +328,8 @@ setup_style()
 # 2. Figure 1 (train only)
 make_fig1()
 
-# 3. Figure 3 (OOF repeat 0) and its supplementary test version
-make_fig3(first_repeat_predictions(), "fig3")
-make_fig3(test_predictions(), "fig3_test")
+# 3. Figure 3 (10-fold OOF)
+make_fig3(oof_predictions(), "fig3")
 
 # 4. Figure 4
 make_fig4()

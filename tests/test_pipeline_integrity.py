@@ -1,10 +1,9 @@
-"""Integrity tests for the whole pipeline: splits, folds, predictions, leakage and metrics.
+"""Integrity tests for the simplified pipeline: splits, 10 folds, predictions, leakage, metrics, and artefacts.
 
 These tests only READ the saved files. They never rewrite any result.
 Each docstring says which leak or logic error the test would catch.
 """
 
-import re
 import sys
 from pathlib import Path
 
@@ -21,7 +20,7 @@ from src.models import NUMERIC_COLUMNS, make_folds
 
 
 ROOT = cfg.ROOT
-MODEL_DIR = ROOT / "results" / "models"
+MODEL_DIR = cfg.MODEL_DIR
 MODEL_FILES = {"LR": "LR_tuned.joblib", "XGB": "XGB_tuned.joblib"}
 N_FEATURES = 19
 METRIC_FUNCTIONS = {
@@ -53,7 +52,7 @@ def y_train(train):
 
 @pytest.fixture(scope="module")
 def folds(y_train):
-    return make_folds(y_train, cfg.CV_FOLDS, cfg.CV_REPEATS, cfg.SEED)
+    return make_folds(y_train, cfg.CV_FOLDS, cfg.SEED)
 
 
 @pytest.fixture(scope="module")
@@ -115,26 +114,22 @@ def test_split_feature_columns_are_identical(train, test):
 
 
 def test_split_exact_duplicate_rows_are_rare(train, test):
-    """KNOWN: a few test rows have the same features as a train row (some with another label).
-
-    This is a property of the dataset, not a bug. We only check that it stays small.
-    """
+    """KNOWN: a few test rows have the same features as a train row (some with another label)."""
     features = feature_columns(train)
     unique_train = train.drop_duplicates(subset=features)
     merged = test.merge(unique_train[features].assign(_in_train=1), on=features, how="left")
     n_shared = int(merged["_in_train"].notna().sum())
 
-    print("Test rows whose features also appear in train:", n_shared, "of", len(test))
     assert n_shared < 0.015 * len(test)
 
 
 # ---------------------------------------------------------------------------
-# 2. Folds
+# 2. Folds (10-fold, 1 repeat)
 # ---------------------------------------------------------------------------
 
 def test_folds_count(folds):
-    """The number of folds must be 5 folds x 3 repeats."""
-    assert len(folds) == cfg.CV_FOLDS * cfg.CV_REPEATS
+    """The number of folds must equal cfg.CV_FOLDS (10)."""
+    assert len(folds) == cfg.CV_FOLDS == 10
 
 
 def test_folds_train_and_validation_are_disjoint(folds):
@@ -143,64 +138,42 @@ def test_folds_train_and_validation_are_disjoint(folds):
         assert len(set(train_rows) & set(valid_rows)) == 0
 
 
-def test_folds_every_row_validated_once_per_repeat(folds, y_train):
-    """In each repeat every train row must be validated exactly once (no row skipped or repeated)."""
-    for repeat in range(cfg.CV_REPEATS):
-        repeat_folds = folds[repeat * cfg.CV_FOLDS:(repeat + 1) * cfg.CV_FOLDS]
-        validated = np.concatenate([valid_rows for _, valid_rows in repeat_folds])
-
-        assert len(validated) == len(y_train)
-        assert len(np.unique(validated)) == len(y_train)
+def test_folds_every_row_validated_once(folds, y_train):
+    """Every train row must be validated exactly once across the 10 folds."""
+    validated = np.concatenate([valid_rows for _, valid_rows in folds])
+    assert len(validated) == len(y_train)
+    assert len(np.unique(validated)) == len(y_train)
 
 
 def test_folds_are_stratified(folds, y_train):
     """Unstratified folds would have very different churn rates (within 2 pp is required)."""
     overall = y_train.mean()
-
     for _, valid_rows in folds:
         assert abs(y_train.iloc[valid_rows].mean() - overall) < 0.02
 
 
-def test_folds_repeat0_equals_tuning_folds(folds, y_train):
-    """KNOWN, not a failure: repeat 0 of the evaluation folds IS the tuning split (same seed 42).
-
-    Consequence: repeat-0 OOF scores are slightly optimistic, because tuning (C, XGB settings,
-    tree count) already used these exact validation rows. Repeats 1 and 2 are fresh splits.
-    The test documents this fact so nobody forgets it when reading the results.
-    """
-    tuning_folds = make_folds(y_train, cfg.TUNE_CV_FOLDS, cfg.TUNE_CV_REPEATS, cfg.SEED)
-
-    for i, (tune_train, tune_valid) in enumerate(tuning_folds):
-        assert np.array_equal(folds[i][0], tune_train)
-        assert np.array_equal(folds[i][1], tune_valid)
-
-
 # ---------------------------------------------------------------------------
-# 3. OOF file
+# 3. OOF file (one row per training customer)
 # ---------------------------------------------------------------------------
 
-def test_oof_shape(oof, y_train):
-    """One prediction per train row per repeat: 5634 x 3 = 16902 rows."""
-    assert len(oof) == len(y_train) * cfg.CV_REPEATS
-    assert len(oof) == 16902
+def test_oof_shape_and_columns(oof, y_train):
+    """One prediction per train row: 5634 rows and no repeat column."""
+    assert len(oof) == len(y_train) == 5634
+    assert "repeat" not in oof.columns
 
 
-def test_oof_rows_unique_within_repeat(oof, y_train):
-    """A duplicated or missing row inside a repeat would bias the pooled OOF scores."""
-    for repeat in range(cfg.CV_REPEATS):
-        rows = oof.loc[oof["repeat"] == repeat, "row"]
-        assert rows.is_unique
-        assert set(rows) == set(range(len(y_train)))
+def test_oof_rows_unique(oof, y_train):
+    """A duplicated or missing row would bias all OOF scores."""
+    assert oof["row"].is_unique
+    assert set(oof["row"]) == set(range(len(y_train)))
 
 
 def test_oof_fold_labels_match_rebuilt_folds(oof, folds):
-    """Wrong fold/repeat labels would mean the OOF predictions come from different folds."""
-    for repeat in range(cfg.CV_REPEATS):
-        for fold in range(cfg.CV_FOLDS):
-            _, valid_rows = folds[repeat * cfg.CV_FOLDS + fold]
-            in_fold = (oof["repeat"] == repeat) & (oof["fold"] == fold)
-
-            assert set(oof.loc[in_fold, "row"]) == set(valid_rows)
+    """Wrong fold labels would mean the OOF predictions come from different folds."""
+    for fold in range(cfg.CV_FOLDS):
+        _, valid_rows = folds[fold]
+        in_fold = oof["fold"] == fold
+        assert set(oof.loc[in_fold, "row"]) == set(valid_rows)
 
 
 def test_oof_y_true_matches_train_labels(oof, y_train):
@@ -211,7 +184,6 @@ def test_oof_y_true_matches_train_labels(oof, y_train):
 def test_oof_probabilities_are_valid(oof):
     """Probabilities outside [0, 1] or NaN mean a broken prediction step."""
     columns = ["LR", "XGB", "LR_default", "XGB_default"]
-
     assert oof[columns].isna().sum().sum() == 0
     assert oof[columns].min().min() >= 0.0
     assert oof[columns].max().max() <= 1.0
@@ -234,7 +206,6 @@ def test_saved_model_reproduces_test_predictions(column, test, test_pred):
     X_test = test.drop(columns=[cfg.TARGET])
 
     probability = model.predict_proba(X_test)[:, 1]
-
     assert np.allclose(probability, test_pred[column].values, atol=1e-6)
 
 
@@ -246,9 +217,7 @@ def test_lr_scaler_mean_comes_from_train_only(train):
     """A scaler fitted on train+test would have a different mean (preprocessing leak)."""
     model = joblib.load(MODEL_DIR / MODEL_FILES["LR"])
     scaler = model.named_steps["prepare"].named_transformers_["numbers"]
-
     train_mean = train[NUMERIC_COLUMNS].mean().values
-
     assert np.allclose(scaler.mean_, train_mean, rtol=1e-9, atol=1e-9)
 
 
@@ -256,9 +225,7 @@ def test_lr_scaler_mean_differs_from_train_plus_test_mean(train, test):
     """Sanity check for the test above: train+test mean is clearly different, so the check has power."""
     model = joblib.load(MODEL_DIR / MODEL_FILES["LR"])
     scaler = model.named_steps["prepare"].named_transformers_["numbers"]
-
     both_mean = pd.concat([train, test])[NUMERIC_COLUMNS].mean().values
-
     assert not np.allclose(scaler.mean_, both_mean, rtol=1e-9, atol=1e-9)
 
 
@@ -271,11 +238,6 @@ def test_lr_one_hot_categories_come_from_train_only(train, test):
     for name, categories in zip(text_columns, encoder.categories_):
         train_categories = set(train[name].unique())
         test_categories = set(test[name].unique())
-        unseen_in_train = test_categories - train_categories
-
-        if unseen_in_train:
-            print("Test has categories unseen in train for", name, ":", unseen_in_train)
-
         assert set(categories) == train_categories
         assert test_categories.issubset(train_categories)
 
@@ -288,38 +250,12 @@ def test_lr_one_hot_categories_come_from_train_only(train, test):
 def test_training_code_never_mentions_test_data(relative_path):
     """Tuning and training code must not touch test data (simple text check, not a proof)."""
     text = (ROOT / relative_path).read_text(encoding="utf-8")
-
     for forbidden in ["test.csv", "X_test", "y_test"]:
         assert forbidden not in text, forbidden + " found in " + relative_path
 
 
 # ---------------------------------------------------------------------------
-# 7. Threshold choice never uses test
-# ---------------------------------------------------------------------------
-
-def test_threshold_is_chosen_from_oof_arguments_only():
-    """Fail if a threshold_for_target_recall(...) call line contains the word 'test'.
-
-    Limits: this is a text check on the source lines. It cannot see variables that were
-    renamed, or a call split over several lines (only the first line is checked, and we
-    require the call to be on one line). It also needs at least one call to exist.
-    """
-    path = ROOT / "scripts" / "05_rq2_operating_points.py"
-    lines = path.read_text(encoding="utf-8").splitlines()
-
-    call_lines = [line for line in lines if "threshold_for_target_recall(" in line and not line.strip().startswith("def ")]
-
-    assert len(call_lines) >= 1
-
-    for line in call_lines:
-        assert line.count("(") == line.count(")"), "call is split over lines: " + line
-        arguments = line[line.index("threshold_for_target_recall("):]
-        assert "test" not in arguments.lower(), line
-        assert "oof" in arguments.lower(), line
-
-
-# ---------------------------------------------------------------------------
-# 8. Permutation importance table
+# 7. Permutation importance table
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("model_name", ["LR", "XGB"])
@@ -327,13 +263,12 @@ def test_permutation_table_has_all_features(model_name):
     """A missing or extra feature would mean the permutation loop skipped or invented a column."""
     table = pd.read_csv(cfg.TABLE_DIR / "permutation_importance.csv")
     features = table.loc[table["model"] == model_name, "feature"]
-
     assert len(features) == N_FEATURES
     assert features.is_unique
 
 
 # ---------------------------------------------------------------------------
-# 9. Metric cross-check with plain sklearn
+# 8. Metric cross-check with plain sklearn
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("model_name", ["LR", "XGB"])
@@ -342,29 +277,25 @@ def test_table1_test_value_matches_sklearn(model_name, metric_name, test_pred, t
     """The reported test metric must equal a direct sklearn computation on test.csv predictions."""
     expected = METRIC_FUNCTIONS[metric_name](test_pred["y_true"].values, test_pred[model_name].values)
     row = table1[(table1["model"] == model_name) & (table1["metric"] == metric_name)]
-
     assert row["test"].iloc[0] == pytest.approx(expected, abs=1e-9)
 
 
 @pytest.mark.parametrize("model_name", ["LR", "XGB"])
 @pytest.mark.parametrize("metric_name", list(METRIC_FUNCTIONS))
 def test_table1_fold_mean_and_sd_match_sklearn(model_name, metric_name, oof, table1):
-    """The reported fold mean and SD (ddof=1) must equal sklearn scores on each of the 15 OOF folds."""
+    """The reported fold mean and SD (ddof=1) must equal sklearn scores on each of the 10 OOF folds."""
     scores = []
-
-    for repeat in range(cfg.CV_REPEATS):
-        for fold in range(cfg.CV_FOLDS):
-            in_fold = oof[(oof["repeat"] == repeat) & (oof["fold"] == fold)]
-            scores.append(METRIC_FUNCTIONS[metric_name](in_fold["y_true"].values, in_fold[model_name].values))
+    for fold in range(cfg.CV_FOLDS):
+        in_fold = oof[oof["fold"] == fold]
+        scores.append(METRIC_FUNCTIONS[metric_name](in_fold["y_true"].values, in_fold[model_name].values))
 
     row = table1[(table1["model"] == model_name) & (table1["metric"] == metric_name)]
-
     assert row["fold_mean"].iloc[0] == pytest.approx(np.mean(scores), abs=1e-9)
     assert row["fold_sd"].iloc[0] == pytest.approx(np.std(scores, ddof=1), abs=1e-9)
 
 
 # ---------------------------------------------------------------------------
-# 10. Sign of the deltas
+# 9. Sign of the deltas & simplified output contracts
 # ---------------------------------------------------------------------------
 
 def test_tuned_test_delta_signs(table1):
@@ -381,3 +312,39 @@ def test_tuned_test_delta_signs(table1):
 
     assert tuned.loc["log_loss", "test_delta"] == pytest.approx(expected_log_loss, abs=1e-12)
     assert tuned.loc["pr_auc", "test_delta"] == pytest.approx(expected_pr_auc, abs=1e-12)
+
+
+def test_rq1_delta_summary_has_no_reading_column():
+    """The rigid 'clear'/'within noise' binary label was removed in favour of direct numerical reporting."""
+    summary = pd.read_csv(cfg.TABLE_DIR / "rq1_delta_summary.csv")
+    assert "reading" not in summary.columns
+
+
+def test_table2_delta_has_no_nans():
+    """With recall-target removed, every operating point in Table 2 has both test and 10-fold OOF deltas."""
+    table2 = pd.read_csv(cfg.TABLE_DIR / "table2_operating_points.csv")
+    table2_delta = pd.read_csv(cfg.TABLE_DIR / "table2_delta.csv")
+
+    assert "recall60pct" not in table2["operating_point"].values
+    assert len(table2) == 8
+    assert len(table2_delta) == 8
+    assert table2_delta.notna().all().all()
+
+
+def test_figures_exist_and_obsolete_files_removed():
+    """Figures 1, 3, 4, 5 exist in PDF and PNG; obsolete fig3_test and lr_odds_ratios are absent."""
+    for name in ["fig1", "fig3", "fig4", "fig5"]:
+        for ext in ["pdf", "png"]:
+            path = cfg.FIG_DIR / f"{name}.{ext}"
+            assert path.exists() and path.stat().st_size > 0, f"Missing or empty figure: {path}"
+
+    assert not (cfg.FIG_DIR / "fig3_test.pdf").exists()
+    assert not (cfg.FIG_DIR / "fig3_test.png").exists()
+    assert not (cfg.TABLE_DIR / "lr_odds_ratios.csv").exists()
+
+
+def test_fig1_no_internet_caption_matches_train_rate(train):
+    """Fig 1 caption must match the exact 1-decimal churn rate of no-internet customers in train."""
+    rate = train.loc[train["InternetService"] == "No", cfg.TARGET].mean() * 100
+    captions = (cfg.RESULTS_DIR / "figure_captions.md").read_text(encoding="utf-8")
+    assert f"no internet {rate:.1f}%" in captions

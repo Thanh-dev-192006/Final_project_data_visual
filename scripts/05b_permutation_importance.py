@@ -1,13 +1,12 @@
-"""Step 05b (explanation): which columns do the models rely on, and in which direction?
+"""Step 05b (explanation): which columns do the models rely on, and how do predictions vary with tenure?
 
 1. Permutation importance on the TEST set: shuffle one original column (a categorical column is ONE
    unit, not several dummies), predict again, and measure the drop in PR-AUC. Repeated 10 times.
    The loop is written by hand (not sklearn's function) so every step can be read.
 2. Churn rate and mean predicted probability by tenure group (for the tenure figure).
-3. Logistic Regression odds ratios = exp(coefficient).
 
 Input : data/processed/test.csv, results/models/LR_tuned.joblib, results/models/XGB_tuned.joblib
-Output: results/tables/permutation_importance.csv, tenure_fit.csv, lr_odds_ratios.csv
+Output: results/tables/permutation_importance.csv, tenure_fit.csv
 """
 
 import sys
@@ -90,26 +89,6 @@ def make_tenure_labels(bins):
     return labels
 
 
-def find_original_column(encoded_name, original_columns):
-    """Map an encoded name such as 'text__Contract_One year' back to the original column 'Contract'."""
-    name = encoded_name.split("__", 1)[1]       # remove 'numbers__', 'binary__' or 'text__'
-
-    for column in original_columns:
-        if name == column or name.startswith(column + "_"):
-            return column
-
-    return name
-
-
-def describe_scale(encoded_name):
-    """What one unit of the odds ratio means."""
-    if encoded_name.startswith("numbers__"):
-        return "per 1 SD of the column"
-    if encoded_name.startswith("binary__"):
-        return "1 vs 0"
-    return "category present vs absent (Yes/No columns: Yes vs No; other columns keep all categories, L2 shrinks them together)"
-
-
 # ---------------------------------------------------------------------------
 # 1. Load test data and the tuned models
 # ---------------------------------------------------------------------------
@@ -120,7 +99,7 @@ X_test = test.drop(columns=[cfg.TARGET])
 
 models = {}
 for model_name, file_name in MODEL_FILES.items():
-    models[model_name] = joblib.load(cfg.ROOT / "results" / "models" / file_name)
+    models[model_name] = joblib.load(cfg.MODEL_DIR / file_name)
 
 cfg.TABLE_DIR.mkdir(parents=True, exist_ok=True)
 X_test_before = X_test.copy()
@@ -174,29 +153,3 @@ tenure_fit.to_csv(cfg.TABLE_DIR / "tenure_fit.csv", index=False)
 assert tenure_fit["n"].sum() == len(X_test), "Some customers fall outside the tenure groups"
 
 print(tenure_fit.round(4).to_string(index=False))
-print()
-
-
-# ---------------------------------------------------------------------------
-# 4. Logistic Regression odds ratios
-# ---------------------------------------------------------------------------
-
-lr_pipeline = models["LR"]
-encoded_names = lr_pipeline.named_steps["prepare"].get_feature_names_out()
-coefficients = lr_pipeline.named_steps["model"].coef_[0]
-
-odds_rows = []
-for encoded_name, coefficient in zip(encoded_names, coefficients):
-    odds_rows.append({
-        "encoded_feature": encoded_name,
-        "original_feature": find_original_column(encoded_name, list(X_test.columns)),
-        "coefficient": float(coefficient),
-        "odds_ratio": float(np.exp(coefficient)),
-        "scale": describe_scale(encoded_name),
-    })
-
-odds = pd.DataFrame(odds_rows)
-odds = odds.sort_values("odds_ratio", ascending=False)
-odds.to_csv(cfg.TABLE_DIR / "lr_odds_ratios.csv", index=False)
-
-print(odds.round(4).to_string(index=False))
