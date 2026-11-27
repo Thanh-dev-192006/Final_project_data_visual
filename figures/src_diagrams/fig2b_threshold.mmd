@@ -1,0 +1,15 @@
+flowchart TB
+    A["Test set: 1,409 customers<br/>374 churners, 1,035 stayers"]
+    B["Rank all customers by predicted p<br/>(highest risk first)"]
+    C["Contact the top 20%<br/>= 282 customers"]
+    A --> B --> C
+
+    C --> D1["Flagged AND churned<br/>TP = 186"]
+    C --> D2["Flagged but stayed<br/>FP = 96"]
+    B --> D3["Not flagged, but churned<br/>FN = 188"]
+    B --> D4["Not flagged, stayed<br/>TN = 939"]
+
+    D1 --> R["Recall = TP / (TP + FN)<br/>186 / 374 = 0.50"]
+    D3 --> R
+    D1 --> Q["Precision = TP / (TP + FP)<br/>186 / 282 = 0.66"]
+    D2 --> Q

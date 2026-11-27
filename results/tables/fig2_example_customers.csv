@@ -1,0 +1,4 @@
+percentile,test_row,tenure,Contract,InternetService,MonthlyCharges,churned,p_LR,p_XGB,rank_LR,rank_XGB,in_top20_LR,in_top20_XGB
+10,214,62,One year,DSL,56.15,0,0.0094374527089168,0.023094308,1268,1196,0,0
+50,308,4,Month-to-month,No,20.05,0,0.1919609950606614,0.16986899,705,743,0,0
+90,601,13,Month-to-month,Fiber optic,99.0,1,0.6614629898728616,0.60536313,142,157,1,1

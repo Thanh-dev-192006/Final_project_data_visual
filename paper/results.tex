@@ -1,0 +1,82 @@
+% Results: claim -> evidence -> reference. No interpretation here.
+% Floats are defined early in the source so that figure*/table* appear near their text and before the references.
+\section{Results}
+
+\begin{table*}[!tbp]
+\caption{Threshold-free metrics, mean $\pm$ SD over 10 out-of-fold folds, with the hold-out test value in brackets}
+\label{tab:rq1}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcccc}
+\toprule
+Model & PR-AUC & ROC-AUC & Log-loss ($\downarrow$) & Brier ($\downarrow$) \\
+\midrule
+Dummy (training churn rate) & 0.265 $\pm$ 0.001 [0.265] & 0.500 $\pm$ 0.000 [0.500] & 0.579 $\pm$ 0.001 [0.579] & 0.195 $\pm$ 0.000 [0.195] \\
+LR, default ($C=1$) & 0.664 $\pm$ 0.032 [0.636] & 0.846 $\pm$ 0.015 [0.842] & 0.417 $\pm$ 0.017 [0.420] & 0.135 $\pm$ 0.006 [0.138] \\
+XGB, default & 0.633 $\pm$ 0.034 [0.631] & 0.826 $\pm$ 0.012 [0.828] & 0.467 $\pm$ 0.020 [0.462] & 0.148 $\pm$ 0.007 [0.147] \\
+LR, tuned & 0.664 $\pm$ 0.033 [0.627] & 0.846 $\pm$ 0.016 [0.841] & 0.416 $\pm$ 0.017 [0.422] & 0.135 $\pm$ 0.007 [0.139] \\
+XGB, tuned & 0.670 $\pm$ 0.035 [0.667] & 0.850 $\pm$ 0.016 [0.846] & 0.412 $\pm$ 0.017 [0.414] & 0.134 $\pm$ 0.006 [0.135] \\
+\midrule
+Difference, tuned XGB $-$ LR$^{\rm a}$ & 0.0068 $\pm$ 0.0118 [0.0399] & 0.0036 $\pm$ 0.0060 [0.0052] & 0.0048 $\pm$ 0.0069 [0.0078] & 0.0013 $\pm$ 0.0027 [0.0033] \\
+Folds with XGB better & 8/10 & 8/10 & 8/10 & 6/10 \\
+\bottomrule
+\end{tabular}
+
+\vspace{5pt}
+\parbox{0.97\textwidth}{\footnotesize $^{\rm a}$Positive = XGB better (XGB $-$ LR for PR-AUC and ROC-AUC; LR $-$ XGB for log-loss and Brier); shown to 4 decimals. Test set: $n = 1{,}409$, 374 churners.}
+\end{table*}
+
+\begin{figure*}[!tbp]
+\centering
+\includegraphics[width=\textwidth]{fig3.pdf}
+\caption{XGBoost is slightly ahead of logistic regression in threshold-free metrics, with fold-to-fold variation larger than the mean gain. (a) ROC, (b) precision--recall (dashed: no-skill) and (c) calibration curves (10 quantile bins) from pooled out-of-fold predictions ($n = 5{,}634$; legend values pooled, Table~\ref{tab:rq1} gives fold means). (d) Per-fold difference between tuned XGB and LR (dots: folds; ring: mean; positive = XGB better).}
+\label{fig:rq1}
+\end{figure*}
+
+\subsection{RQ1: Threshold-Free Performance}
+Tuned XGB had a higher mean than tuned LR in all four threshold-free metrics; each mean difference was smaller than its fold-to-fold SD, and XGB was better in 6 to 8 of the 10 folds (Table~\ref{tab:rq1}, Fig.~\ref{fig:rq1}d). For PR-AUC the mean difference was 0.0068 (SD 0.0118). On the test set all four differences were larger, 0.0399 for PR-AUC; there, tuned LR scored lower than LR with $C = 1$ (0.627 versus 0.636), although their OOF means were equal. The ROC curves overlapped almost everywhere (Fig.~\ref{fig:rq1}a); the precision--recall curves lay close together except at recall between about 0.10 and 0.25, where XGB's precision was higher (Fig.~\ref{fig:rq1}b); both calibration curves lay close to the diagonal (Fig.~\ref{fig:rq1}c). With library defaults, XGB was worse than LR in all four metrics (Table~\ref{tab:rq1}).
+
+\begin{table*}[!tbp]
+\caption{Performance at fixed operating points on the test set ($n = 1{,}409$, 374 churners), and difference in recall ($\Delta$ recall = XGB $-$ LR) on the test set and over 10 OOF folds (mean $\pm$ SD)}
+\label{tab:rq2}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llccccrr}
+\toprule
+Operating point & Model & Precision & Recall & F1 & Lift & $\Delta$ recall (test) & $\Delta$ recall (OOF) \\
+\midrule
+\multirow{2}{*}{Top 10\%} & LR & 0.738 & 0.278 & 0.404 & 2.78 & & \\
+ & XGB & 0.766 & 0.289 & 0.419 & 2.89 & $+0.0107$ & $-0.0020 \pm 0.0126$ \\
+\multirow{2}{*}{Top 20\%} & LR & 0.660 & 0.497 & 0.567 & 2.48 & & \\
+ & XGB & 0.663 & 0.500 & 0.570 & 2.50 & $+0.0027$ & $+0.0013 \pm 0.0208$ \\
+\multirow{2}{*}{Top 30\%} & LR & 0.572 & 0.647 & 0.607 & 2.16 & & \\
+ & XGB & 0.582 & 0.658 & 0.617 & 2.19 & $+0.0107$ & $+0.0074 \pm 0.0150$ \\
+\multirow{2}{*}{Threshold 0.5} & LR & 0.647 & 0.548 & 0.593 & 2.44 & & \\
+ & XGB & 0.660 & 0.524 & 0.584 & 2.49 & $-0.0241$ & $-0.0241 \pm 0.0272$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[!tbp]
+\centering
+\includegraphics[width=\textwidth]{fig4.pdf}
+\caption{At matched contact budgets XGBoost's recall difference from logistic regression was small and changed sign; its $\pm$1 SD band included zero at 45 of 46 budgets (all except $k = 25\%$). (a) Precision, recall and F1 against the decision threshold (pooled OOF, $n = 5{,}634$). (b) Difference in recall (XGB $-$ LR) when the top $k\%$ of customers by predicted risk are contacted; line: mean, band: mean $\pm$ 1 SD over 10 folds; dotted lines: $k = 10, 20, 30\%$. (c) Confusion matrices at the top 20\% on the test set ($n = 1{,}409$).}
+\label{fig:rq2}
+\end{figure*}
+
+\subsection{RQ2: Operating Points}
+Below a threshold of 0.45 the two models' recall differed by at most 0.022; between 0.47 and 0.73 LR's recall was higher, by up to 0.062 at 0.58 (pooled OOF; Fig.~\ref{fig:rq2}a). At the threshold of 0.5, LR flagged 22.5\% of test customers and XGB 21.1\%; over the 10 OOF folds XGB's mean difference was $+0.0108$ in precision (better in 7 folds) and $-0.0241$ in recall (better in 1 fold; Table~\ref{tab:rq2}).
+
+At matched budgets the mean OOF difference in recall was $-0.0020$ at $k = 10\%$, $+0.0013$ at 20\% and $+0.0074$ at 30\%, each with an SD larger than the mean, whereas on the test set XGB was ahead at all three (Table~\ref{tab:rq2}). Across the 46 budgets from 5\% to 50\%, the mean difference was positive at 34 (73.9\%), ranged from $-0.0040$ to $+0.0120$ and changed sign ten times; its $\pm$1 SD band included zero at 45 budgets, the exception being $k = 25\%$ (mean 0.0107, SD 0.0100; Fig.~\ref{fig:rq2}b). At the top 20\% of the test set, LR identified 186 churners and XGB 187 (Fig.~\ref{fig:rq2}c).
+
+\begin{figure*}[!tbp]
+\centering
+\includegraphics[width=\textwidth]{fig5.pdf}
+\caption{Permutation importance ranks tenure and internet service highest for both models, and predicted churn tracks the observed fall with tenure. (a) Permutation importance on the test set ($n = 1{,}409$): drop in PR-AUC when one original column is shuffled (mean $\pm$ 1 SD over 10 shuffles, which reflects shuffle noise, not sampling uncertainty). (b) Observed churn rate and mean predicted churn probability by tenure group on the test set (groups of 138 to 450 customers).}
+\label{fig:expl}
+\end{figure*}
+
+\subsection{Predictor Importance and Tenure Effect}
+Raising tenure from 0 to 72 months with all other predictors fixed lowered LR's log-odds of churn by 3.80 along a straight line and XGB's by 2.61 in steps; within the first 12 months the drop was 1.20 for XGB and 0.63 for LR (Fig.~\ref{fig:concept}b). Shuffling \textit{InternetService}, \textit{tenure} or \textit{MonthlyCharges} reduced LR's test PR-AUC by 0.314, 0.247 and 0.190; for XGB the largest drops were for \textit{tenure} (0.163), \textit{InternetService} (0.076) and \textit{Contract} (0.070; Fig.~\ref{fig:expl}a). Observed churn fell from 0.556 (0--6 months) to 0.078 (49--72 months); XGB's mean prediction was closer to it in the first three tenure groups and LR's in the last two (Fig.~\ref{fig:expl}b).

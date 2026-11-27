@@ -1,0 +1,40 @@
+% Draft: Methodology section (IEEEtran). Numbers come from results/ and config.py.
+% TODO markers = things the author must fill or verify before submission.
+
+\section{Methodology}
+
+\subsection{Data}
+We used the IBM Telco Customer Churn dataset (21-column version) \cite{ibmtelco}\footnote{TODO: add exact URL and licence (see data/raw/DATA\_SOURCE.md).}. It has 7{,}043 customers; each row describes demographics, services, contract, billing and a binary label \textit{Churn}. The churn rate is 26.54\%. We dropped \textit{customerID}, which left 19 predictors, and coded \textit{Churn} as 1 (leaves) and 0 (stays). No row was duplicated and no value was missing, except 11 blank \textit{TotalCharges} entries; all 11 customers had tenure of 0 months and none churned, so we set these values to 0 (no charges accrued yet). The levels ``No internet service'' and ``No phone service'' repeat information already held by \textit{InternetService} and \textit{PhoneService}; we merged both into ``No''. We removed no other rows or columns.
+
+We held out a stratified 20\% test set (1{,}409 customers, 374 churners) and used the remaining 5{,}634 customers for tuning and cross-validation. The random seed was 42 throughout. The test set was not used until all hyperparameters were fixed.
+
+\subsection{Models}
+Both models predict the probability that a customer churns, $\hat p \in [0,1]$, from the same 19 predictors. Categorical variables were one-hot encoded. Numeric variables were standardised for logistic regression only, since its penalty depends on feature scale. Encoding and scaling were placed inside scikit-learn pipelines \cite{sklearn}, so that every statistic was learned from training rows only.
+
+\textit{Logistic regression (LR).} LR models the log-odds of churn as a weighted sum of the predictors and converts it to a probability with the sigmoid function. We used an L2 penalty on the coefficients; its strength is controlled by $C$ (inverse strength, so small $C$ means a strong penalty).
+
+\textit{XGBoost (XGB).} XGBoost builds many small decision trees one after another, each correcting the errors of the previous ones, and sums their outputs into a log-odds score \cite{xgboost}. We limited each tree through \textit{max\_depth} and \textit{min\_child\_weight}, softened each leaf value through \textit{reg\_lambda}, and fixed the learning rate at 0.05. Fig.~\ref{fig:concept} illustrates both models.\footnote{TODO: Fig.~2 (hand-drawn concept diagram) is not yet drawn.}
+
+We used no resampling, SMOTE or class weights. These would distort the predicted probabilities, which RQ2 depends on; the 26.5\% class imbalance is therefore kept and listed as a limitation.
+
+\subsection{Tuning}
+Both models were tuned on the training set with the same 5-fold stratified split and the same criterion, log-loss, which rewards well-calibrated probabilities. For LR we evaluated 27 log-spaced values of $C$ from $10^{-3}$ to $10^{4}$. For XGB we ran a random search of 40 configurations over the number of trees (50--400), \textit{max\_depth} (1--6), \textit{subsample} and \textit{colsample\_bytree} (0.5--1.0), \textit{min\_child\_weight} (1--30) and \textit{reg\_lambda} (0.1--100, log scale). We used no early stopping, so both models were scored by the same procedure. After the first run, several best values sat on the edge of the search ranges, so we widened the ranges and re-ran. In the final run the selected depth (1) is the smallest value a tree can take, and the selected number of trees (379) is close to the upper limit of 400. The selected settings were $C = 70.2$ for LR, and 379 trees, depth 1, \textit{subsample} 0.848, \textit{colsample\_bytree} 0.723, \textit{min\_child\_weight} 5 and \textit{reg\_lambda} 0.803 for XGB. As baselines we also report LR with $C = 1$ and XGB with library defaults (100 trees, depth 6, learning rate 0.3).
+
+\subsection{Evaluation}
+\textit{Cross-validated predictions.} On the training set we ran 10-fold stratified cross-validation, one repeat, so each of the 5{,}634 customers received exactly one out-of-fold (OOF) prediction. We computed metrics per fold and report the mean $\pm$ SD over the 10 folds. We also report each metric on the hold-out test set. Because the test set has only 374 churners, we treat the OOF results as the main evidence and the test values as a check.
+
+\textit{Threshold-free metrics (RQ1).} The primary metric is PR-AUC (average precision) \cite{saito}, with the churn rate (about 0.265) as the no-skill value. We also report ROC-AUC, log-loss and the Brier score \cite{brier}. For all metrics, the improvement of XGB over LR is defined so that positive values favour XGB: $\Delta = \mathrm{XGB} - \mathrm{LR}$ for PR-AUC and ROC-AUC, and $\Delta = \mathrm{LR} - \mathrm{XGB}$ for log-loss and Brier. We summarise $\Delta$ by its mean and SD over folds and by the number of folds in which XGB is better. We ran no formal significance test.
+
+\textit{Operating points (RQ2).} A single cut-off such as 0.5 flags different numbers of customers for each model, so it does not compare them on equal terms. We therefore flagged the top $k\%$ of customers ranked by predicted probability, which matches a fixed retention-campaign budget; ties were broken by input order. We report precision, recall, F1, specificity, accuracy and lift (precision divided by the churn rate) at $k = 10, 20, 30\%$, and sweep $k$ from 5\% to 50\% in 1\% steps. For reference we also report the default threshold of 0.5. Confusion matrices use the top 20\%, fixed before the test set was examined. The advantage is called to ``hold'' if the mean $\Delta$ recall is positive for every $k$ in the sweep, and ``conditional'' if its sign changes.
+
+\textit{Explanation.} To show which variables drive predictions, we computed permutation importance on the test set: the drop in PR-AUC when one original column is shuffled, repeated 10 times.
+
+\textit{Reproducibility.} Code, seeds, library versions (Python 3.12, scikit-learn 1.9.1, XGBoost 3.4.1) and a README are provided in the repository. Figures were made with cnsplots \cite{cnsplots}.\footnote{TODO: verify cnsplots citation details (Rashidi, F., 2026) before submission.}
+
+% ---- References to add to the .tex bibliography (verified 2026-11-24) ----
+% \bibitem{xgboost} T. Chen and C. Guestrin, ``XGBoost: A scalable tree boosting system,'' in \textit{Proc. 22nd ACM SIGKDD Int. Conf. Knowl. Discovery Data Mining}, 2016, pp. 785--794, doi: 10.1145/2939672.2939785.
+% \bibitem{sklearn} F. Pedregosa \textit{et al.}, ``Scikit-learn: Machine learning in Python,'' \textit{J. Mach. Learn. Res.}, vol. 12, pp. 2825--2830, 2011.
+% \bibitem{saito} T. Saito and M. Rehmsmeier, ``The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets,'' \textit{PLOS ONE}, vol. 10, no. 3, p. e0118432, 2015, doi: 10.1371/journal.pone.0118432.
+% \bibitem{brier} G. W. Brier, ``Verification of forecasts expressed in terms of probability,'' \textit{Mon. Weather Rev.}, vol. 78, no. 1, pp. 1--3, 1950.
+% \bibitem{ibmtelco}  TODO: IBM Telco Customer Churn dataset -- add exact source URL, access date, licence.
+% \bibitem{cnsplots}  TODO: F. Rashidi, ``cnsplots,'' 2026 -- verify details.

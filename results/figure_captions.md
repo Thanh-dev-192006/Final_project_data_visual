@@ -1,7 +1,7 @@
 # Figure caption drafts
 
 All numbers are read from `results/tables/*.csv` or computed as simple counts on `data/processed/train.csv`.
-LR = logistic regression, XGB = XGBoost (both tuned). Fig 2 is hand-drawn and has no caption here.
+LR = logistic regression, XGB = XGBoost (both tuned). Fig 2 (concept figure, `scripts/06b_make_fig2.py`) and the final captions of all figures are in `paper/methods.tex` and `paper/results.tex`; the paper is the source of truth for caption wording.
 
 **Fig. 1. Churn is concentrated in month-to-month, fibre-optic, electronic-check and short-tenure customers.**
 Training set, n = 5,634 customers, overall churn rate 26.5% (dashed line). (a–c) Churn rate by contract type

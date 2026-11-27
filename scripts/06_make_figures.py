@@ -24,7 +24,7 @@ PANEL_H_MM = 45
 BOTTOM_MARGIN_PT = 30  # room under each panel for the x-axis label
 LABEL_LR = "Logistic regression"
 LABEL_XGB = "XGBoost"
-DELTA_LABEL = "Improvement of XGBoost over LR\n(positive = XGBoost better)"
+DELTA_LABEL = "Difference, XGBoost vs LR\n(positive = XGBoost better)"
 
 
 # ---------- Small helpers ----------
@@ -111,7 +111,7 @@ def draw_tenure_panel(ax, train):
     set_unit_axis(ax, "Tenure (months)", "Customers in group (%)")
 
 
-FIG1_PANEL_W_MM = 48  # narrower axes: long category names are drawn left of the bars
+FIG1_PANEL_W_MM = 69  # widest that still fits a 2x2 grid in 183 mm (70 wraps to 3 rows); room for long category names
 
 
 def make_fig1():
@@ -217,21 +217,22 @@ def draw_topk_delta_panel(ax):
 
     summary = folds.groupby("k_percent")["delta_recall"].agg(["mean", "std"]).reset_index()
     ax.fill_between(summary["k_percent"], summary["mean"] - summary["std"], summary["mean"] + summary["std"],
-                    color=cfg.COLOR_DELTA, alpha=0.2, linewidth=0, label=f"Mean +- 1 SD over {cfg.CV_FOLDS} folds")
+                    color="#D0D0D0", linewidth=0, label=f"Mean ± 1 SD over {cfg.CV_FOLDS} folds")  # solid light grey: PNG viewers mishandle alpha
     ax.plot(summary["k_percent"], summary["mean"], color=cfg.COLOR_DELTA, linewidth=1,
             label=f"Mean over {cfg.CV_FOLDS} folds")
     ax.axhline(0, color="0.5", linewidth=0.6, linestyle="--")
     for k in cfg.TOPK_TABLE:
         ax.axvline(k * 100, color="0.7", linewidth=0.5, linestyle=":")
     ax.set_xlim(5, 50)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, frameon=False, columnspacing=1.0)
     set_unit_axis(ax, "Customers contacted, top k% by predicted risk (%)",
-                  "Improvement in recall\n(XGB - LR, positive = XGB better)")
+                  "Difference in recall\n(XGB − LR, positive = XGB better)")
 
 
 def draw_confusion_panel(ax, counts, model_name, vmax):
     """One confusion matrix from table counts; rows = true class, columns = flagged or not."""
     matrix = np.array([[counts["tn"], counts["fp"]], [counts["fn"], counts["tp"]]])
-    image = ax.imshow(matrix, cmap="Blues", vmin=0, vmax=vmax, aspect="auto")
+    image = ax.imshow(matrix, cmap="Greys", vmin=0, vmax=vmax, aspect="auto")
 
     for row in range(2):
         for col in range(2):

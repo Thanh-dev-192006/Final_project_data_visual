@@ -1,0 +1,24 @@
+flowchart LR
+    X["Customer features x<br/>(tenure, contract, charges, ...)"]
+
+    subgraph LR_["Logistic regression (1 hyperparameter: C)"]
+        direction TB
+        L1["One weighted sum<br/>z = b0 + w1·x1 + w2·x2 + ..."]
+        L2["p = sigmoid(z)"]
+        L1 --> L2
+    end
+
+    subgraph XGB_["XGBoost (6 hyperparameters tuned)"]
+        direction TB
+        T1["Tree 1<br/>small correction"]
+        T2["Tree 2<br/>fixes errors of tree 1"]
+        T3["... Tree T"]
+        S["z = sum of all tree scores<br/>(each scaled by learning rate 0.05)"]
+        P["p = sigmoid(z)"]
+        T1 --> T2 --> T3 --> S --> P
+    end
+
+    X --> L1
+    X --> T1
+    L2 --> OUT["Churn probability p<br/>(0 to 1)"]
+    P --> OUT

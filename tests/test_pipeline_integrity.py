@@ -332,8 +332,8 @@ def test_table2_delta_has_no_nans():
 
 
 def test_figures_exist_and_obsolete_files_removed():
-    """Figures 1, 3, 4, 5 exist in PDF and PNG; obsolete fig3_test and lr_odds_ratios are absent."""
-    for name in ["fig1", "fig3", "fig4", "fig5"]:
+    """Figures 1, 2, 3, 4, 5 exist in PDF and PNG; obsolete fig3_test and lr_odds_ratios are absent."""
+    for name in ["fig1", "fig2", "fig3", "fig4", "fig5"]:
         for ext in ["pdf", "png"]:
             path = cfg.FIG_DIR / f"{name}.{ext}"
             assert path.exists() and path.stat().st_size > 0, f"Missing or empty figure: {path}"

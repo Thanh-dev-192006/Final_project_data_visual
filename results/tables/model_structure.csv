@@ -1,0 +1,16 @@
+item,value
+lr_n_weights,26
+lr_intercept,-2.5977770108137124
+lr_tenure_weight_per_month,-0.05276973898414137
+xgb_n_trees,379
+xgb_max_tree_depth,1
+xgb_n_single_leaf_trees,0
+xgb_n_distinct_split_features,19
+xgb_first_tree_feature,Contract_Month-to-month
+xgb_first_tree_threshold,1.0
+xgb_first_tree_leaf_if_less,-0.050464105
+xgb_first_tree_leaf_otherwise,0.04016711
+xgb_n_estimators,379
+xgb_learning_rate,0.05
+lr_tenure_change_0_to_72,-3.799421206858179
+xgb_tenure_change_0_to_72,-2.608572342656085
