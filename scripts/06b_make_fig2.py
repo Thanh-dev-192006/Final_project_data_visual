@@ -15,7 +15,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Rectangle
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 from matplotlib.text import Text
 import pandas as pd
 import cnsplots as cns
@@ -24,24 +24,23 @@ import config as cfg
 
 MAX_HEIGHT_MM = 90
 PANEL_A_W_MM = 115
-PANEL_A_H_MM = 62
-PANEL_B_W_MM = 45
+PANEL_A_H_MM = 56
+PANEL_B_W_MM = 46
 PANEL_B_H_MM = 45
 BOTTOM_MARGIN_PT = 30
 PANEL_A_BOTTOM_MARGIN_PT = 2
 
-# Light fills by role (data / learned model / output)
-FILL_DATA = "#D6EFEA"
-FILL_MODEL = "#E6E0F3"
-FILL_OUTPUT = "#FBE3D3"
+BOX_FILL = "white"  # all boxes are white; only the border colour carries meaning
+BOX_EDGE_GREY = "0.6"  # thin grey border of the input and output boxes
+ARROW_GREY = "0.6"
 
 LINE_MM = 3.0  # distance between two text lines (6 pt text)
 CARD_GAP_MM = 2.5
 INPUT_X = (0.0, 35.0)
 MODEL_X = (41.0, 83.0)
 OUTPUT_X = (89.0, 115.0)
-LR_Y = (42.0, 58.0)
-XGB_Y = (9.0, 38.0)
+LR_Y = (36.0, 52.0)
+XGB_Y = (3.0, 32.0)
 SIGMOID = r"p = 1 / (1 + e$^{-z}$)"
 
 placed_texts = []  # (text artist, box it must stay inside) for the overflow check
@@ -75,29 +74,29 @@ def read_structure():
     return values
 
 
-def put_text(ax, x, y, text, box, bold=False, ha="left", size=None):
+def put_text(ax, x, y, text, box, bold=False, ha="left", size=None, color="black"):
     """Write one line of text (mm coordinates) and remember which box it must stay inside."""
     size = cfg.FIG_TICK_PT if size is None else size
     weight = "bold" if bold else "normal"
-    artist = ax.text(x, y, text, ha=ha, va="center", fontsize=size, fontweight=weight, color="black")
+    artist = ax.text(x, y, text, ha=ha, va="center", fontsize=size, fontweight=weight, color=color)
     placed_texts.append((artist, box))
     return artist
 
 
-def draw_box(ax, x_range, y_range, fill, edge, linewidth=0.6):
-    """Rounded filled box in mm coordinates. Returns (x0, y0, x1, y1)."""
+def draw_box(ax, x_range, y_range, edge, linewidth=0.6):
+    """Rounded white box in mm coordinates. Returns (x0, y0, x1, y1)."""
     x0, x1 = x_range
     y0, y1 = y_range
     patch = FancyBboxPatch((x0, y0), x1 - x0, y1 - y0, boxstyle="round,pad=0,rounding_size=1.5",
-                           facecolor=fill, edgecolor=edge, linewidth=linewidth)
+                           facecolor=BOX_FILL, edgecolor=edge, linewidth=linewidth)
     ax.add_patch(patch)
     return (x0, y0, x1, y1)
 
 
 def draw_arrow(ax, start, end):
-    """Dark grey arrow between two boxes."""
+    """Thin grey arrow between two boxes."""
     ax.add_patch(FancyArrowPatch(start, end, arrowstyle="-|>", mutation_scale=6,
-                                 color="0.3", linewidth=0.7, shrinkA=0, shrinkB=0))
+                                 color=ARROW_GREY, linewidth=0.6, shrinkA=0, shrinkB=0))
 
 
 def money(value):
@@ -146,23 +145,32 @@ def draw_cards_box(cards, center_y, footnote=None):
     return y_range, height
 
 
+def line_color(line):
+    """Output lines that start with a model name get that model's colour; all other lines are black."""
+    if line.startswith("LR "):
+        return cfg.COLOR_LR
+    if line.startswith("XGB "):
+        return cfg.COLOR_XGB
+    return "black"
+
+
 def fill_cards(ax, box, cards, footnote):
     """Write the cards (first line bold) top-down inside the box."""
     x0, y0, x1, y1 = box
     y = y1 - 2.0 - LINE_MM / 2
     for card in cards:
         for i, line in enumerate(card):
-            put_text(ax, x0 + 1.5, y, line, box, bold=(i == 0))
+            put_text(ax, x0 + 1.5, y, line, box, bold=(i == 0), color=line_color(line))
             y -= LINE_MM
         y -= CARD_GAP_MM
     if footnote:
         put_text(ax, x0 + 1.5, y + CARD_GAP_MM - 0.2, footnote, box)
 
 
-def draw_data_or_output_box(ax, x_range, cards, fill, center_y, footnote=None):
+def draw_data_or_output_box(ax, x_range, cards, center_y, footnote=None):
     """Box plus text for the input or the output column. Returns the box."""
     y_range, _ = draw_cards_box(cards, center_y, footnote)
-    box = draw_box(ax, x_range, y_range, fill, "0.4")
+    box = draw_box(ax, x_range, y_range, BOX_EDGE_GREY)
     fill_cards(ax, box, cards, footnote)
     return box
 
@@ -171,13 +179,13 @@ def draw_data_or_output_box(ax, x_range, cards, fill, center_y, footnote=None):
 
 def draw_lr_box(ax, structure):
     """Logistic regression row: formula, real tenure weight, sigmoid."""
-    box = draw_box(ax, MODEL_X, LR_Y, FILL_MODEL, cfg.COLOR_LR, linewidth=1.2)
+    box = draw_box(ax, MODEL_X, LR_Y, cfg.COLOR_LR, linewidth=1.2)
     n_weights = int(structure["lr_n_weights"])
     weight = structure["lr_tenure_weight_per_month"]
     x = MODEL_X[0] + 1.5
     top = LR_Y[1] - 2.0 - LINE_MM / 2
 
-    put_text(ax, x, top, "Logistic regression", box, bold=True)
+    put_text(ax, x, top, "Logistic regression", box, bold=True, color=cfg.COLOR_LR)
     put_text(ax, x, top - LINE_MM, "z = b$_0$ + w$_1$x$_1$ + ... + w$_{" + str(n_weights) + "}$x$_{" + str(n_weights) + "}$"
              + f"  ({n_weights} weights)", box)
     put_text(ax, x, top - 2 * LINE_MM, f"tenure weight: {signed(weight)} per month", box)
@@ -216,13 +224,13 @@ def draw_stump(ax, box, structure, center_x, node_y):
 
 def draw_xgb_box(ax, structure):
     """XGBoost row: sum of trees, the real first tree, sigmoid."""
-    box = draw_box(ax, MODEL_X, XGB_Y, FILL_MODEL, cfg.COLOR_XGB, linewidth=1.2)
+    box = draw_box(ax, MODEL_X, XGB_Y, cfg.COLOR_XGB, linewidth=1.2)
     n_trees = int(structure["xgb_n_trees"])
     x = MODEL_X[0] + 1.5
     top = XGB_Y[1] - 2.0 - LINE_MM / 2
     center_x = (MODEL_X[0] + MODEL_X[1]) / 2
 
-    put_text(ax, x, top, f"XGBoost ({n_trees} trees, depth {int(structure['xgb_max_tree_depth'])})", box, bold=True)
+    put_text(ax, x, top, f"XGBoost ({n_trees} trees, depth {int(structure['xgb_max_tree_depth'])})", box, bold=True, color=cfg.COLOR_XGB)
     put_text(ax, x, top - LINE_MM, "z = base + tree$_1$(x) + ... + tree$_{" + str(n_trees) + "}$(x)", box)
     put_text(ax, x, top - 2 * LINE_MM - 0.5, "tree 1 (leaf values add to z):", box)
     draw_stump(ax, box, structure, center_x, top - 4 * LINE_MM)
@@ -237,21 +245,7 @@ def draw_headers(ax):
     for x_range, text in [(INPUT_X, "Input"), (MODEL_X, "Learned model"), (OUTPUT_X, "Output")]:
         center = (x_range[0] + x_range[1]) / 2
         put_text(ax, center, PANEL_A_H_MM - 2.0, text, (x_range[0], 0, x_range[1], PANEL_A_H_MM),
-                 bold=True, ha="center", size=cfg.FIG_LABEL_PT)
-
-
-def draw_role_legend(ax):
-    """Small legend: colour of the fill = role of the box; border colour = model."""
-    items = [(FILL_DATA, "Data"), (FILL_MODEL, "Learned model"), (FILL_OUTPUT, "Output")]
-    x = 0.0
-    for fill, text in items:
-        ax.add_patch(Rectangle((x, 1.0), 4.0, 2.4, facecolor=fill, edgecolor="0.4", linewidth=0.5))
-        put_text(ax, x + 5.0, 2.2, text, (x + 5.0, 0, x + 28.0, 4.5))
-        x += 28.0 if text != "Learned model" else 32.0
-    ax.add_patch(Rectangle((x, 1.0), 4.0, 2.4, facecolor="white", edgecolor=cfg.COLOR_LR, linewidth=1.2))
-    put_text(ax, x + 5.0, 2.2, "LR", (x + 5.0, 0, x + 12.0, 4.5))
-    ax.add_patch(Rectangle((x + 12.0, 1.0), 4.0, 2.4, facecolor="white", edgecolor=cfg.COLOR_XGB, linewidth=1.2))
-    put_text(ax, x + 17.0, 2.2, "XGBoost", (x + 17.0, 0, PANEL_A_W_MM, 4.5))
+                 ha="center", size=cfg.FIG_LABEL_PT)
 
 
 def draw_panel_a(ax, examples, structure):
@@ -261,10 +255,10 @@ def draw_panel_a(ax, examples, structure):
     ax.axis("off")
 
     center_y = (LR_Y[1] + XGB_Y[0]) / 2
-    draw_data_or_output_box(ax, INPUT_X, input_cards(examples), FILL_DATA, center_y)
+    draw_data_or_output_box(ax, INPUT_X, input_cards(examples), center_y)
     draw_lr_box(ax, structure)
     draw_xgb_box(ax, structure)
-    draw_data_or_output_box(ax, OUTPUT_X, output_cards(examples), FILL_OUTPUT, center_y,
+    draw_data_or_output_box(ax, OUTPUT_X, output_cards(examples), center_y,
                             footnote="top 20% = contact budget")
 
     lr_mid = (LR_Y[0] + LR_Y[1]) / 2
@@ -274,7 +268,6 @@ def draw_panel_a(ax, examples, structure):
     draw_arrow(ax, (MODEL_X[1], lr_mid), (OUTPUT_X[0], lr_mid))
     draw_arrow(ax, (MODEL_X[1], xgb_mid), (OUTPUT_X[0], xgb_mid))
     draw_headers(ax)
-    draw_role_legend(ax)
 
 
 # ---------- Panel b: tenure curves ----------
@@ -289,7 +282,7 @@ def draw_panel_b(ax, shape):
     ax.set_xticks([0, 12, 24, 36, 48, 60, 72])
     ax.legend(loc="lower left", frameon=False)
     ax.set_xlabel("Tenure (months)")
-    ax.set_ylabel("Change in log-odds of churn\n(vs. tenure 0, other features fixed)")
+    ax.set_ylabel("Change in log-odds of churn\n(vs. tenure 0)")
 
 
 # ---------- Checks and saving ----------

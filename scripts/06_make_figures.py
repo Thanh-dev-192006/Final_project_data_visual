@@ -13,6 +13,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.colors import LinearSegmentedColormap
 import numpy as np
 import pandas as pd
 import cnsplots as cns
@@ -217,7 +218,7 @@ def draw_topk_delta_panel(ax):
 
     summary = folds.groupby("k_percent")["delta_recall"].agg(["mean", "std"]).reset_index()
     ax.fill_between(summary["k_percent"], summary["mean"] - summary["std"], summary["mean"] + summary["std"],
-                    color="#D0D0D0", linewidth=0, label=f"Mean ± 1 SD over {cfg.CV_FOLDS} folds")  # solid light grey: PNG viewers mishandle alpha
+                    color=cfg.COLOR_DELTA_BAND, linewidth=0, label=f"Mean ± 1 SD over {cfg.CV_FOLDS} folds")  # solid light tint: PNG viewers mishandle alpha
     ax.plot(summary["k_percent"], summary["mean"], color=cfg.COLOR_DELTA, linewidth=1,
             label=f"Mean over {cfg.CV_FOLDS} folds")
     ax.axhline(0, color="0.5", linewidth=0.6, linestyle="--")
@@ -229,16 +230,17 @@ def draw_topk_delta_panel(ax):
                   "Difference in recall\n(XGB − LR, positive = XGB better)")
 
 
-def draw_confusion_panel(ax, counts, model_name, vmax):
+def draw_confusion_panel(ax, counts, model_name, model_color, vmax):
     """One confusion matrix from table counts; rows = true class, columns = flagged or not."""
     matrix = np.array([[counts["tn"], counts["fp"]], [counts["fn"], counts["tp"]]])
-    image = ax.imshow(matrix, cmap="Greys", vmin=0, vmax=vmax, aspect="auto")
+    # white -> model colour; the scale goes beyond the largest count so no cell is fully saturated
+    cmap = LinearSegmentedColormap.from_list(f"white_to_{model_name}", ["#FFFFFF", model_color])
+    image = ax.imshow(matrix, cmap=cmap, vmin=0, vmax=1.3 * vmax, aspect="auto")
 
     for row in range(2):
         for col in range(2):
             value = matrix[row, col]
-            text_color = "white" if value > vmax * 0.5 else "black"
-            ax.text(col, row, str(value), ha="center", va="center", color=text_color)
+            ax.text(col, row, str(value), ha="center", va="center", color="black", fontweight="bold")
 
     ax.set_xticks([0, 1])
     ax.set_yticks([0, 1])
@@ -260,9 +262,9 @@ def make_fig4():
     ax = mp.panel("b", width=PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
     draw_topk_delta_panel(ax)
     ax = mp.panel("c", width=PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
-    draw_confusion_panel(ax, confusion.loc["LR"], LABEL_LR, vmax)
+    draw_confusion_panel(ax, confusion.loc["LR"], LABEL_LR, cfg.COLOR_LR, vmax)
     ax = mp.panel(" ", width=PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
-    draw_confusion_panel(ax, confusion.loc["XGB"], LABEL_XGB, vmax)
+    draw_confusion_panel(ax, confusion.loc["XGB"], LABEL_XGB, cfg.COLOR_XGB, vmax)
     save_figure("fig4")
 
 

@@ -75,4 +75,5 @@ COLOR_XGB = "#56B4E9"  # sky blue
 COLOR_CHURN = "#CC79A7"  # reddish purple: churned customers
 COLOR_STAYED = "#999999"  # grey: customers who stayed
 COLOR_OBSERVED = "#000000"  # black: observed data
-COLOR_DELTA = "#333333"  # dark grey: XGB minus LR differences
+COLOR_DELTA = "#009E73"  # bluish green: XGB minus LR differences
+COLOR_DELTA_BAND = "#BFE5D9"  # solid light tint of COLOR_DELTA for the +-1 SD band (no alpha)
