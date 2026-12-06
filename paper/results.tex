@@ -30,7 +30,7 @@ Folds with XGB better & 8/10 & 8/10 & 8/10 & 6/10 \\
 \begin{figure*}[!tbp]
 \centering
 \includegraphics[width=\textwidth]{fig3.pdf}
-\caption{XGBoost is slightly ahead of logistic regression in threshold-free metrics, with fold-to-fold variation larger than the mean gain. (a) ROC, (b) precision--recall (dashed: no-skill) and (c) calibration curves (10 quantile bins) from pooled out-of-fold predictions ($n = 5{,}634$; legend values pooled, Table~\ref{tab:rq1} gives fold means). (d) Per-fold difference between tuned XGB and LR (dots: folds; ring: mean; positive = XGB better).}
+\caption{XGBoost is slightly ahead of logistic regression, but by less than the variation between folds. (a) ROC, (b) precision--recall and (c) calibration curves from pooled out-of-fold predictions ($n = 5{,}634$). (d) Gain of XGBoost in each of the 10 folds (dots) and its mean (ring); positive values favour XGBoost (for log-loss and Brier, LR $-$ XGB).}
 \label{fig:rq1}
 \end{figure*}
 
@@ -62,7 +62,7 @@ Operating point & Model & Precision & Recall & F1 & Lift & $\Delta$ recall (test
 \begin{figure*}[!tbp]
 \centering
 \includegraphics[width=\textwidth]{fig4.pdf}
-\caption{At matched contact budgets XGBoost's recall difference from logistic regression was small and changed sign; its $\pm$1 SD band included zero at 45 of 46 budgets (all except $k = 25\%$). (a) Precision, recall and F1 against the decision threshold (pooled OOF, $n = 5{,}634$). (b) Difference in recall (XGB $-$ LR) when the top $k\%$ of customers by predicted risk are contacted; line: mean, band: mean $\pm$ 1 SD over 10 folds; dotted lines: $k = 10, 20, 30\%$. (c) Confusion matrices at the top 20\% on the test set ($n = 1{,}409$).}
+\caption{At matched contact budgets the cross-validated recall difference between XGBoost and logistic regression is small and changes sign. (a) Precision, recall and F1 against the decision threshold (pooled out-of-fold predictions). (b) Difference in recall (XGB $-$ LR) when the top $k\%$ of customers are contacted: mean and $\pm$1 SD over 10 folds; dotted lines mark $k = 10, 20, 30\%$. (c) Confusion matrices at the top 20\% of the test set ($n = 1{,}409$).}
 \label{fig:rq2}
 \end{figure*}
 
@@ -74,9 +74,9 @@ At matched budgets the mean OOF difference in recall was $-0.0020$ at $k = 10\%$
 \begin{figure*}[!tbp]
 \centering
 \includegraphics[width=\textwidth]{fig5.pdf}
-\caption{Permutation importance ranks tenure and internet service highest for both models, and predicted churn tracks the observed fall with tenure. (a) Permutation importance on the test set ($n = 1{,}409$): drop in PR-AUC when one original column is shuffled (mean $\pm$ 1 SD over 10 shuffles, which reflects shuffle noise, not sampling uncertainty). (b) Observed churn rate and mean predicted churn probability by tenure group on the test set (groups of 138 to 450 customers).}
+\caption{Both models rank tenure and internet service among the most important predictors, and both follow the fall in churn with tenure. (a) Drop in test-set PR-AUC when one predictor is shuffled (mean $\pm$1 SD over 10 shuffles), for the 13 predictors in either model's top 10. (b) Observed churn rate and each model's mean predicted probability by tenure group (test set, $n = 1{,}409$).}
 \label{fig:expl}
 \end{figure*}
 
 \subsection{Predictor Importance and Tenure Effect}
-Raising tenure from 0 to 72 months with all other predictors fixed lowered LR's log-odds of churn by 3.80 along a straight line and XGB's by 2.61 in steps; within the first 12 months the drop was 1.20 for XGB and 0.63 for LR (Fig.~\ref{fig:concept}b). Shuffling \textit{InternetService}, \textit{tenure} or \textit{MonthlyCharges} reduced LR's test PR-AUC by 0.314, 0.247 and 0.190; for XGB the largest drops were for \textit{tenure} (0.163), \textit{InternetService} (0.076) and \textit{Contract} (0.070; Fig.~\ref{fig:expl}a). Observed churn fell from 0.556 (0--6 months) to 0.078 (49--72 months); XGB's mean prediction was closer to it in the first three tenure groups and LR's in the last two (Fig.~\ref{fig:expl}b).
+Shuffling internet service, tenure or monthly charges reduced LR's test PR-AUC by 0.314, 0.247 and 0.190; for XGB the largest drops were for tenure (0.163), internet service (0.076) and contract (0.070; Fig.~\ref{fig:expl}a). Observed churn fell from 0.556 (0--6 months) to 0.078 (49--72 months); XGB's mean prediction was closer to it in the first three tenure groups and LR's in the last two (Fig.~\ref{fig:expl}b).

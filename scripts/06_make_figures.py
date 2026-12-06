@@ -2,7 +2,7 @@
 
 Reads:  data/processed/train.csv, results/predictions/oof_train.csv, results/tables/*.csv
 Writes: figures/figN.pdf (vector, paper) and figures/figN.png (slides)
-Fig 2 is hand-drawn elsewhere.
+Fig 2 (technique diagram) is not part of the paper.
 """
 import sys
 from pathlib import Path
@@ -24,7 +24,20 @@ PANEL_H_MM = 45
 BOTTOM_MARGIN_PT = 30  # room under each panel for the x-axis label
 LABEL_LR = "Logistic regression"
 LABEL_XGB = "XGBoost"
-DELTA_LABEL = "Improvement of XGBoost over LR\n(positive = XGBoost better)"
+DELTA_LABEL = "Gain of XGBoost"
+
+# Readable names for dataset columns (figures never show raw column names)
+FEATURE_NAMES = {
+    "tenure": "Tenure", "Contract": "Contract", "InternetService": "Internet service",
+    "MonthlyCharges": "Monthly charges", "TotalCharges": "Total charges",
+    "PaymentMethod": "Payment method", "PaperlessBilling": "Paperless billing",
+    "OnlineSecurity": "Online security", "OnlineBackup": "Online backup",
+    "TechSupport": "Tech support", "DeviceProtection": "Device protection",
+    "StreamingTV": "Streaming TV", "StreamingMovies": "Streaming movies",
+    "PhoneService": "Phone service", "MultipleLines": "Multiple lines",
+    "SeniorCitizen": "Senior citizen", "Partner": "Partner", "Dependents": "Dependents",
+    "gender": "Gender",
+}
 
 
 # ---------- Small helpers ----------
@@ -71,6 +84,55 @@ def set_unit_axis(ax, xlabel, ylabel):
     ax.set_ylabel(ylabel)
 
 
+PALETTE_SKY_BLUE = "#56b4e9"  # second Okabe-Ito colour that cnsplots uses for the second model
+
+
+def restyle_xgb(ax, dashed=False, markersize=None):
+    """Recolour cnsplots' second series to COLOR_XGB (dark blue); optionally dash it and enlarge markers."""
+    from matplotlib.colors import to_hex
+    handles = list(ax.lines)
+    legend = ax.get_legend()
+    if legend is not None:
+        handles += list(legend.legend_handles)
+    for line in handles:
+        if not hasattr(line, "get_color"):
+            continue
+        try:
+            is_xgb = to_hex(line.get_color()) == PALETTE_SKY_BLUE
+        except (ValueError, TypeError):
+            continue
+        if is_xgb:
+            line.set_color(cfg.COLOR_XGB)
+            if hasattr(line, "set_markerfacecolor"):
+                line.set_markerfacecolor(cfg.COLOR_XGB)
+                line.set_markeredgecolor(cfg.COLOR_XGB)
+            if dashed and hasattr(line, "set_linestyle"):
+                line.set_linestyle((0, (4, 1.5)))
+        if markersize and hasattr(line, "set_markersize"):
+            line.set_markersize(markersize)
+    for coll in ax.collections:
+        try:
+            colors = coll.get_edgecolor()
+            if len(colors) and to_hex(colors[0]) == PALETTE_SKY_BLUE:
+                coll.set_edgecolor(cfg.COLOR_XGB)
+                coll.set_facecolor(cfg.COLOR_XGB)
+        except (ValueError, TypeError, AttributeError):
+            pass
+
+
+def rename_legend(ax):
+    """Use full model names in legends drawn by cnsplots ('LR (AP=0.66)' -> 'Logistic regression (PR-AUC 0.66)')."""
+    legend = ax.get_legend()
+    if legend is None:
+        return
+    for text in legend.get_texts():
+        label = text.get_text()
+        label = label.replace("XGB", LABEL_XGB).replace("LR", LABEL_LR, 1) if label.startswith(("LR", "XGB")) else label
+        label = label.replace("AP=", "PR-AUC ").replace("AUC=", "AUC ").replace("Brier=", "Brier ")
+        label = label.replace("Prevalence=", "No skill ")
+        text.set_text(label)
+
+
 # ---------- Figure 1 helpers ----------
 
 def churn_rate_by_category(train, column, order=None):
@@ -90,10 +152,10 @@ def draw_churn_bars_panel(ax, train, column, xlabel_text, order=None):
     overall = train[cfg.TARGET].mean()
 
     cns.barplot(data=rates, x="rate", y="label", order=list(rates["label"]), color=cfg.COLOR_CHURN, ax=ax)
-    ax.axvline(overall, color="black", linestyle="--", linewidth=0.7, label=f"Overall ({overall * 100:.1f}%)")
+    ax.axvline(overall, color="black", linestyle="--", linewidth=0.7, label=f"Overall {overall * 100:.1f}%")
     ax.set_xlim(0, 0.5)
-    ax.legend(loc="lower right", frameon=False)
-    set_unit_axis(ax, "Churn rate (share of customers)", xlabel_text)
+    ax.legend(loc="center right", frameon=False)
+    set_unit_axis(ax, "Churn rate", xlabel_text)
 
 
 def draw_tenure_panel(ax, train):
@@ -108,7 +170,8 @@ def draw_tenure_panel(ax, train):
         element="step", palette=palette, alpha=0.6, ax=ax,
     )
     ax.get_legend().set_title(None)
-    set_unit_axis(ax, "Tenure (months)", "Customers in group (%)")
+    ax.get_legend().set_loc("upper center")
+    set_unit_axis(ax, "Tenure (months)", "Share of group (%)")
 
 
 FIG1_PANEL_W_MM = 48  # narrower axes: long category names are drawn left of the bars
@@ -135,12 +198,16 @@ def make_fig1():
 def draw_roc_panel(ax, preds):
     """ROC curves of both models."""
     cns.rocplot(data=preds, true_label_col="y_true", pred_prob_cols=["LR", "XGB"], ax=ax)
+    rename_legend(ax)
+    restyle_xgb(ax, dashed=True)
     set_unit_axis(ax, "False positive rate", "True positive rate")
 
 
 def draw_pr_panel(ax, preds):
     """Precision-recall curves of both models, with the no-skill (prevalence) line."""
     cns.precisionrecallplot(data=preds, true_label_col="y_true", pred_prob_cols=["LR", "XGB"], ax=ax)
+    rename_legend(ax)
+    restyle_xgb(ax, dashed=True)
     set_unit_axis(ax, "Recall", "Precision")
 
 
@@ -150,7 +217,9 @@ def draw_calibration_panel(ax, preds):
         data=preds, true_label_col="y_true", pred_prob_cols=["LR", "XGB"],
         n_bins=10, strategy="quantile", ax=ax,
     )
-    set_unit_axis(ax, "Mean predicted churn probability", "Observed churn rate")
+    rename_legend(ax)
+    restyle_xgb(ax, dashed=True, markersize=4)
+    set_unit_axis(ax, "Predicted probability", "Observed churn rate")
 
 
 def draw_fold_delta_panel(ax):
@@ -167,7 +236,7 @@ def draw_fold_delta_panel(ax):
         showmeans=True, showmedian=False, size=3, color=cfg.COLOR_DELTA, ax=ax,
     )
     ax.axhline(0, color="0.5", linewidth=0.6, linestyle="--")
-    set_unit_axis(ax, f"Metric ({cfg.CV_FOLDS} folds, tuned models)", DELTA_LABEL)
+    set_unit_axis(ax, "", DELTA_LABEL)
 
 
 def make_fig3(preds, name):
@@ -208,7 +277,7 @@ def draw_threshold_panel(ax):
     ax.set_xlim(0, 0.8)
     ax.set_ylim(0, 1)
     ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=3, frameon=False, columnspacing=1.0)
-    set_unit_axis(ax, "Decision threshold (probability)", f"Score ({cfg.CV_FOLDS}-fold OOF)")
+    set_unit_axis(ax, "Threshold", "Score")
 
 
 def draw_topk_delta_panel(ax):
@@ -217,15 +286,15 @@ def draw_topk_delta_panel(ax):
 
     summary = folds.groupby("k_percent")["delta_recall"].agg(["mean", "std"]).reset_index()
     ax.fill_between(summary["k_percent"], summary["mean"] - summary["std"], summary["mean"] + summary["std"],
-                    color=cfg.COLOR_DELTA, alpha=0.2, linewidth=0, label=f"Mean +- 1 SD over {cfg.CV_FOLDS} folds")
+                    color=cfg.COLOR_DELTA, alpha=0.2, linewidth=0, label="Mean ± 1 SD")
     ax.plot(summary["k_percent"], summary["mean"], color=cfg.COLOR_DELTA, linewidth=1,
-            label=f"Mean over {cfg.CV_FOLDS} folds")
+            label="Mean")
     ax.axhline(0, color="0.5", linewidth=0.6, linestyle="--")
     for k in cfg.TOPK_TABLE:
         ax.axvline(k * 100, color="0.7", linewidth=0.5, linestyle=":")
     ax.set_xlim(5, 50)
-    set_unit_axis(ax, "Customers contacted, top k% by predicted risk (%)",
-                  "Improvement in recall\n(XGB - LR, positive = XGB better)")
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, frameon=False)
+    set_unit_axis(ax, "Customers contacted (%)", "Δ recall (XGBoost − LR)")
 
 
 def draw_confusion_panel(ax, counts, model_name, vmax):
@@ -242,10 +311,14 @@ def draw_confusion_panel(ax, counts, model_name, vmax):
     ax.set_xticks([0, 1])
     ax.set_yticks([0, 1])
     ax.set_xticklabels(["Not flagged", "Flagged"])
-    ax.set_yticklabels(["Stayed", "Churned"], rotation=90, va="center")
-    ax.set_title(f"{model_name}, top {int(cfg.TOPK_FIXED_CM * 100)}%")
-    set_unit_axis(ax, "Model decision", "True class")
+    ax.set_yticklabels(["Stayed", "Churned"])
+    ax.set_title(model_name)
+    set_unit_axis(ax, "Decision", "Actual")
     return image
+
+
+CM_W_MM = 62  # confusion matrices are 2 x 2, so a small panel is enough
+CM_H_MM = 28
 
 
 def make_fig4():
@@ -258,9 +331,9 @@ def make_fig4():
     draw_threshold_panel(ax)
     ax = mp.panel("b", width=PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
     draw_topk_delta_panel(ax)
-    ax = mp.panel("c", width=PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
+    ax = mp.panel("c", width=CM_W_MM, height=CM_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
     draw_confusion_panel(ax, confusion.loc["LR"], LABEL_LR, vmax)
-    ax = mp.panel(" ", width=PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
+    ax = mp.panel(" ", width=CM_W_MM, height=CM_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
     draw_confusion_panel(ax, confusion.loc["XGB"], LABEL_XGB, vmax)
     save_figure("fig4")
 
@@ -282,16 +355,23 @@ def draw_importance_panel(ax):
     importance["lower"] = importance["mean_drop"] - importance["sd_drop"]
     importance["upper"] = importance["mean_drop"] + importance["sd_drop"]
     order, rows = top_features_union(importance, 10)
-    rows = rows.assign(Model=rows["model"].map({"LR": "LR", "XGB": "XGB"}))
+    rows = rows.assign(Model=rows["model"].map({"LR": LABEL_LR, "XGB": LABEL_XGB}),
+                       feature=rows["feature"].map(FEATURE_NAMES))
+    order = [FEATURE_NAMES[f] for f in order]
 
     cns.forestplot(
         data=rows, label="feature", estimate="mean_drop", lower="lower", upper="upper",
         hue="Model", order=order, reference=0, add_pvalue=False, ax=ax,
     )
+    restyle_xgb(ax)
     for line in ax.lines:  # forestplot draws its reference line in red; use grey instead
         if matplotlib.colors.to_hex(line.get_color()) == "#ff0000":
             line.set_color("0.5")
-    ax.set_xlabel("Drop in PR-AUC when feature is shuffled")
+    legend = ax.get_legend()
+    if legend is not None:
+        legend.set_title(None)
+    ax.set_xticks([0, 0.1, 0.2, 0.3])
+    ax.set_xlabel("Drop in PR-AUC")
 
 
 def draw_tenure_fit_panel(ax):
@@ -299,15 +379,15 @@ def draw_tenure_fit_panel(ax):
     fit = read_table("tenure_fit")
     x = np.arange(len(fit))
 
-    ax.plot(x, fit["observed_churn_rate"], color=cfg.COLOR_OBSERVED, marker="o", markersize=3, linewidth=1, label="Observed")
+    ax.plot(x, fit["observed_churn_rate"], color=cfg.COLOR_OBSERVED, marker="o", markersize=3, linewidth=1, label="Observed rate")
     ax.plot(x, fit["mean_pred_LR"], color=cfg.COLOR_LR, marker="s", markersize=3, linewidth=1, label=LABEL_LR)
-    ax.plot(x, fit["mean_pred_XGB"], color=cfg.COLOR_XGB, marker="^", markersize=3, linewidth=1, label=LABEL_XGB)
+    ax.plot(x, fit["mean_pred_XGB"], color=cfg.COLOR_XGB, marker="^", markersize=3, linewidth=1, linestyle="--", label=LABEL_XGB)
 
     ax.set_xticks(x)
     ax.set_xticklabels(fit["tenure_group"])
     ax.set_ylim(0, 0.65)
     ax.legend(loc="upper right", frameon=False)
-    set_unit_axis(ax, "Tenure group (months)", "Churn rate / mean predicted probability")
+    set_unit_axis(ax, "Tenure (months)", "Churn rate (observed or predicted)")
 
 
 def make_fig5():
