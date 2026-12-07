@@ -135,15 +135,21 @@ def make_threshold_sweep_rows(source, y, probabilities):
 
 
 def find_sign_changes(k_percents, mean_deltas):
-    """The k values where the sign of the mean delta differs from the previous k."""
+    """The k values where the sign of the mean delta differs from the last NON-ZERO mean before it.
+
+    A mean of exactly 0 (a tie: the fold deltas cancel out) has no sign, so it neither starts nor ends a run.
+    The means are rounded before this call, so floating-point residue such as -4e-17 counts as 0.
+    """
     changes = []
+    last_sign = 0
 
-    for i in range(1, len(mean_deltas)):
-        previous_positive = mean_deltas[i - 1] > 0
-        current_positive = mean_deltas[i] > 0
-
-        if previous_positive != current_positive:
-            changes.append(int(k_percents[i]))
+    for k, value in zip(k_percents, mean_deltas):
+        sign = int(np.sign(value))
+        if sign == 0:
+            continue
+        if last_sign != 0 and sign != last_sign:
+            changes.append(int(k))
+        last_sign = sign
 
     return changes
 
@@ -319,7 +325,9 @@ print()
 # 7. RQ2 reading: "holds" if mean delta recall > 0 at every k, else "conditional"
 # ---------------------------------------------------------------------------
 
-mean_by_k = oof_sweep.groupby("k_percent")["delta_recall"].mean()
+# Rounded to 12 decimals: recall differences are multiples of 1/(churners in a fold), so a mean that is
+# exactly 0 in exact arithmetic can be stored as about 1e-17; rounding makes such ties count as 0, not as a sign.
+mean_by_k = oof_sweep.groupby("k_percent")["delta_recall"].mean().round(12)
 k_percents = list(mean_by_k.index)
 mean_deltas = list(mean_by_k.values)
 
@@ -352,6 +360,7 @@ reading_table = pd.DataFrame([{
     # and does the +-1 SD band over the 10 folds lie fully above 0, fully below 0, or include 0?
     "n_k_mean_positive": int(np.sum(np.array(mean_deltas) > 0)),
     "n_k_mean_negative": int(np.sum(np.array(mean_deltas) < 0)),
+    "n_k_mean_zero": int(np.sum(np.array(mean_deltas) == 0)),
     "n_k_band_above_zero": int(np.sum(band_low > 0)),
     "n_k_band_below_zero": int(np.sum(band_high < 0)),
     "n_k_band_includes_zero": int(np.sum((band_low <= 0) & (band_high >= 0))),

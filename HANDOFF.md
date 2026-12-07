@@ -103,7 +103,7 @@ Tool: **Python + cnsplots** (lecturer's library).
 | XGB | `reg_lambda` | `0.1–100` (log) |
 
 - **Baseline rows in Table 1:** default LR (`C = 1.0`) and default XGBoost (`100` trees, `max_depth = 6`, `lr = 0.3`) next to tuned versions, to show how much of XGB's gain over default comes from tuning/regularisation.
-- **[CHANGED 2026-11-23] Search space widened** after the first run hit its bounds (`max_depth` 2 = lower bound, `min_child_weight` 10 = upper bound, LR `C` best next to `1e2`). After widening, no best value sits on a bound (best `max_depth = 1`, `min_child_weight = 5`, `reg_lambda = 0.80`, `C = 70`). The winning XGBoost uses depth-1 trees (stumps) = an additive model with no interactions: say this when explaining *why* its gain is small.
+- **[CHANGED 2026-11-23] Search space widened** after the first run hit its bounds (`max_depth` 2 = lower bound, `min_child_weight` 10 = upper bound, LR `C` best next to `1e2`). [CHANGED 2026-12-07] The earlier claim that no best value sits on a bound after widening is wrong: the best `max_depth = 1` sits on the lower search bound (best `max_depth = 1`, `min_child_weight = 5`, `reg_lambda = 0.80`, `C = 70`). The winning XGBoost uses depth-1 trees (stumps) = an additive model with no interactions: say this when explaining *why* its gain is small.
 - **Tuning asymmetry (stated limitation):** XGB gets 40 trials over 6 parameters, LR 27 values over 1, so XGB's selection optimism is larger. No nested CV (scope). Evidence it is small: the test-set gap (log-loss Δ +0.0078) is not smaller than the OOF gap (+0.0048).
 - Pitfalls: never tune on test; best-of-many selection is optimistic, hence the hold-out test set.
 
@@ -158,9 +158,9 @@ Python **3.12.9**, `cnsplots==0.8.0`, `183 mm` two-column IEEE width, Arial/Helv
 
 | Fig | Content | Tool |
 |---|---|---|
-| 1 | Data and problem (train only): churn by contract, internet service, payment method; tenure distribution | cnsplots |
-| 2 | **Technique explanation**: LR (linear sum → log-odds → sigmoid) vs XGBoost (additive trees) + worked threshold example with small confusion matrix | Hand-drawn (`figures/src_diagrams/`) |
-| 3 | RQ1 (10-fold OOF): ROC, PR, calibration, per-fold Δ across 10 folds | cnsplots |
+| 1 | [CHANGED 2026-12-07] Data and problem (train only), file `fig1` from `scripts/08_eda_figures.py` = paper Fig. 1: (a) churn by contract, (b) by internet service (95% Wilson CIs), (c) churn by 3-month tenure group (Wilson band), (d) monthly-charge density, churned vs stayed | cnsplots |
+| 2 | [CHANGED 2026-12-07] Concept diagram dropped; paper Fig. 2 is now file `fig3` (RQ1, see next row). Paper Fig. 1–4 = files `fig1`, `fig3`, `fig4`, `fig5` | none |
+| 3 | [CHANGED 2026-12-07] RQ1 (10-fold OOF) = paper Fig. 2: (a) cumulative gains curve (replaces ROC), (b) PR, (c) calibration, (d) per-fold gain dumbbell: fold mean ± 1 SD and test-set gain | cnsplots |
 | 4 | RQ2: metrics vs threshold (10-fold OOF), Δ recall vs k% (10-fold mean ± SD), confusion matrices at top 20% (test) | cnsplots |
 | 5 | (a) permutation importance on test; (b) churn vs tenure with LR/XGB fits | cnsplots |
 
@@ -262,7 +262,7 @@ Pipeline flow: `raw -> processed -> predictions -> tables -> figures`. All scrip
 | 04 RQ1 metrics | `scripts/04_rq1_metrics.py` | done, current | `table1*.csv`, `rq1_*.csv` |
 | 05 RQ2 operating points | `scripts/05_rq2_operating_points.py` | done, current | `table2*.csv`, sweeps, `confusion_top20_test.csv`, `rq2_reading.csv` |
 | 05b Explanation | `scripts/05b_permutation_importance.py` | done, current | `permutation_importance.csv`, `tenure_fit.csv` |
-| 06 Figures | `scripts/06_make_figures.py` | done, current | `fig1, fig3, fig4, fig5` (`.pdf` + `.png`), `figure_captions.md` |
+| 06 Figures | `scripts/06_make_figures.py` | done, current | [CHANGED 2026-12-07] `fig3, fig4, fig5` only (`.pdf` + `.png`); `fig1` now comes from `scripts/08_eda_figures.py` |
 | Walkthrough | `notebooks/01_results_walkthrough.ipynb` | done, executed clean | Consolidated narrative notebook |
 
 ### Current verified numbers (seed 42, search space widened 2026-11-23)
@@ -278,7 +278,7 @@ Pipeline flow: `raw -> processed -> predictions -> tables -> figures`. All scrip
   - Test PR-AUC Δ is ~6x the OOF Δ; test has only 374 churners, so do not use it as the headline.
   - **Defaults:** `XGB_default` overfits (10-fold log-loss `0.4674` vs `LR_default` `0.4168`).
 - **RQ2:**
-  - Sweep `k = 5–50%`: XGB mean recall exceeds LR at 34/46 budgets (`73.9%`), range `-0.0040` to `+0.0120`, sign changes at `k = 9, 15, 16, 18, 22, 24, 33, 34, 37, 38` -> reading: **conditional** (sign-only rule, no noise threshold: treat as "differences within noise").
+  - Sweep `k = 5–50%`: XGB mean recall exceeds LR at 34/46 budgets (`73.9%`), LR at 11, tie at `k = 33` (mean rounded to 12 decimals; `[CHANGED 2026-12-07]` a float tie had been counted as negative), range `-0.0040` to `+0.0120`, 8 sign changes at `k = 9, 15, 16, 18, 22, 24, 37, 38` -> reading: **conditional** (sign-only rule, no noise threshold: treat as "differences within noise").
   - Test top 20%: LR `TP 186, FP 96, FN 188, TN 939`; XGB `TP 187, FP 95, FN 187, TN 940` (1 churner difference).
   - Threshold 0.5 (reference): LR flags `22.5%` (recall `0.5481`, precision `0.6467`) vs XGB `21.1%` (recall `0.5241`, precision `0.6599`).
 - **Explanation (test set, n = 1,409):**
@@ -316,3 +316,11 @@ Pipeline flow: `raw -> processed -> predictions -> tables -> figures`. All scrip
     - Removed Step 07 (`07_robustness_summary.py`, `run_robustness.sh`, multi-seed folders) and consolidated 8 intermediate notebooks into `notebooks/01_results_walkthrough.ipynb` (keeping `00_eda.ipynb`).
     - Added `tests/test_models.py`, updated `tests/test_metrics.py` and `tests/test_pipeline_integrity.py`, synced `results/figure_captions.md`, `run_all.sh`, and `README.md`.
 22. **2026-11-23 (audit follow-up):** widened search space (LR `C` `1e-3..1e4` 27 values; XGB `max_depth` 1–6, `subsample` 0.5–1, `min_child_weight` 1–30, `reg_lambda` 0.1–100) because the best values sat on the old bounds; re-ran steps 02–06, all numbers, figures and captions refreshed. New findings recorded in 4.a/4.b: LR is effectively unregularised; winning XGB is depth-1 stumps; tuning asymmetry stated as limitation. Section 13 limitations updated.
+23. **2026-12-07 (paper figures, audit, deadline 7 Dec 2026):**
+    - New `scripts/08_eda_figures.py`: Fig. 1 (paper numbering) with panels a (churn by contract), b (by internet service), c (churn by 3-month tenure group, Wilson band), d (monthly-charge density, churned vs stayed); also writes the data profile table (`data_profile.csv`, Table I) and `eda_churn_by_category.csv`, `eda_churn_by_tenure.csv`, `eda_summary.csv`.
+    - Fig. 2a (file `fig3`) is now a cumulative gains curve instead of ROC; Fig. 2d is a CV-vs-test dumbbell (fold mean ± 1 SD plus test-set gain). `05_rq2_operating_points.py` writes the new tables `gains_curve.csv`, `topk_sweep_oof_summary.csv`, `threshold_recall_gap_oof.csv`.
+    - New `scripts/09_key_numbers.py` writes `docs/key_numbers.md` for the slides; audit harness `scripts/audit.sh` (compile, `paper/check_paper.py`, 3,000-word check, `paper/trace_numbers.py`, page renders).
+    - XGBoost colour is now `#0072B2` and dashed (replaces `#56B4E9` in section 9).
+    - Figure renumbering: paper Fig. 1–4 = files `fig1`, `fig3`, `fig4`, `fig5`; `06_make_figures.py` draws only `fig3`, `fig4`, `fig5`. The hand-drawn Fig. 2 concept diagram is dropped.
+    - Correction to section 4.b: the best `max_depth = 1` sits on the lower search bound (the earlier statement that no best value sits on a bound was wrong).
+    - Deadline: 7 Dec 2026 (supersedes the 30 Nov date in sections 13/15).

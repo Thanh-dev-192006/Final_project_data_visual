@@ -11,5 +11,9 @@ nbformat
 nbclient
 ipykernel
 matplotlib
+# direct use in scripts/08_eda_figures.py (Wilson intervals, KDE)
+scipy==1.18.1
+# direct use in paper/render_pages.py (PDF pages to PNG)
+pypdfium2==5.15.2
 # tests
 pytest

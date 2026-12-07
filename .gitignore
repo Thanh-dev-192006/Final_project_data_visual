@@ -8,3 +8,20 @@ __pycache__/
 .superpowers/
 results/models/
 paper/build/
+# LaTeX auxiliary files outside paper/build/ (paper/main.pdf stays tracked)
+*.aux
+*.log
+*.out
+*.toc
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+# OS / editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.bak
+*~

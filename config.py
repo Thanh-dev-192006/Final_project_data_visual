@@ -33,7 +33,7 @@ CV_REPEATS = 1
 TUNE_METRIC = "neg_log_loss"
 TUNE_CV_FOLDS = 5  # stratified, same folds for every config
 
-# LR: L2 only, one hyperparameter C (inverse penalty strength). Plain grid, 20 values.
+# LR: L2 only, one hyperparameter C (inverse penalty strength). Plain grid, 27 values.
 LR_C_GRID = [10.0 ** (-3 + 7 * i / 26) for i in range(27)]  # 1e-3 .. 1e4, log-spaced (27 values)
 LR_DEFAULT_C = 1.0  # baseline row
 

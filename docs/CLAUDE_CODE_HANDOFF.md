@@ -29,7 +29,7 @@ Contents
 
 ## 1. Repo, environment, tools
 
-- Repo: `D:\Data_visual_final_term\Final_project_data_visual`, branch `main`, remote `origin` (GitHub). Push only when the user asks.
+- Repo: repo root (this folder), branch `main`, remote `origin` (GitHub). Push only when the user asks.
 - **No `.venv` exists after the re-clone.** Create it: `py -3.12 -m venv .venv`, then `.venv\Scripts\pip install -r requirements.txt pytest`. Use Python 3.12: `cnsplots==0.8.0` does not install on 3.13. Pinned versions: scikit-learn 1.9.1, xgboost 3.4.1.
 - Pipeline: `bash run_all.sh` runs `scripts/01`–`06`, `pytest tests` and both notebooks. Figures only: `python scripts/06_make_figures.py` (reads saved predictions and tables and fits no model, so it takes seconds).
 - Paper: `paper/main.tex` plus `abstract, introduction, methods, results, discussion, appendix, references`.tex. `IEEEtran.cls` is not in the repo: compile on Overleaf, or add the class file locally. `main.tex` uses `\graphicspath{{figures/}{../figures/}}`. The last built `paper/main.pdf` is committed.

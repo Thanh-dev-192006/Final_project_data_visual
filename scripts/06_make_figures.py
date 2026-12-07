@@ -13,6 +13,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
 import numpy as np
 import pandas as pd
 import cnsplots as cns
@@ -24,7 +25,9 @@ PANEL_H_MM = 45
 BOTTOM_MARGIN_PT = 30  # room under each panel for the x-axis label
 LABEL_LR = "Logistic regression"
 LABEL_XGB = "XGBoost"
-DELTA_LABEL = "Gain of XGBoost"
+DELTA_LABEL = "Difference (> 0: XGBoost better)"
+HANDLE_LENGTH = 2.8  # legend line length (font units) so dashed lines read as dashed
+XGB_DASH = (0, (4, 1.5))
 
 # Readable names for dataset columns (figures never show raw column names)
 FEATURE_NAMES = {
@@ -143,12 +146,13 @@ def draw_gains_panel(ax):
 
     ax.plot([0, 100], [0, 100], color="0.5", linestyle=":", linewidth=1, label="Random")
     ax.plot(x, gains["captured_LR"] * 100, color=cfg.COLOR_LR, linewidth=1, label=LABEL_LR)
-    ax.plot(x, gains["captured_XGB"] * 100, color=cfg.COLOR_XGB, linewidth=1, linestyle=(0, (4, 1.5)), label=LABEL_XGB)
+    ax.plot(x, gains["captured_XGB"] * 100, color=cfg.COLOR_XGB, linewidth=1, linestyle=XGB_DASH, label=LABEL_XGB)
     ax.set_xlim(0, 100)
     ax.set_ylim(0, 100)
     handles, labels = ax.get_legend_handles_labels()
     order = [labels.index(n) for n in [LABEL_LR, LABEL_XGB, "Random"]]
-    ax.legend([handles[i] for i in order], [labels[i] for i in order], loc="lower right", frameon=False)
+    ax.legend([handles[i] for i in order], [labels[i] for i in order], loc="lower right", frameon=False,
+              handlelength=HANDLE_LENGTH)
     set_unit_axis(ax, "Customers contacted (%)", "Churners captured (%)")
 
 
@@ -157,6 +161,9 @@ def draw_pr_panel(ax, preds):
     cns.precisionrecallplot(data=preds, true_label_col="y_true", pred_prob_cols=["LR", "XGB"], ax=ax)
     rename_legend(ax)
     restyle_xgb(ax, dashed=True)
+    old = ax.get_legend()
+    ax.legend(list(old.legend_handles), [t.get_text() for t in old.get_texts()], loc=old._loc, frameon=False,
+              handlelength=HANDLE_LENGTH)
     set_unit_axis(ax, "Recall", "Precision")
 
 
@@ -166,8 +173,16 @@ def draw_calibration_panel(ax, preds):
         data=preds, true_label_col="y_true", pred_prob_cols=["LR", "XGB"],
         n_bins=10, strategy="quantile", ax=ax,
     )
-    rename_legend(ax)
+    briers = [t.get_text().split("Brier=")[1].rstrip(")") for t in ax.get_legend().get_texts()]
     restyle_xgb(ax, dashed=True, markersize=4)
+    for line, marker in zip(ax.lines[:2], ["s", "^"]):
+        line.set_marker(marker)
+    handles = [
+        Line2D([], [], color=cfg.COLOR_LR, linestyle="-", marker="s", markersize=4, linewidth=1),
+        Line2D([], [], color=cfg.COLOR_XGB, linestyle=XGB_DASH, marker="^", markersize=4, linewidth=1),
+    ]
+    labels = [f"{LABEL_LR} (Brier {briers[0]})", f"{LABEL_XGB} (Brier {briers[1]})"]
+    ax.legend(handles, labels, loc="upper left", frameon=False, handlelength=HANDLE_LENGTH)
     set_unit_axis(ax, "Predicted probability", "Observed churn rate")
 
 
@@ -188,7 +203,7 @@ def draw_fold_delta_panel(ax):
         jitter = i + rng.uniform(-0.12, 0.12, size=len(folds)) - 0.12
         ax.plot(jitter, folds, "o", color="0.6", markersize=2.5, markeredgewidth=0, zorder=2,
                 label="Fold" if i == 0 else None)
-        ax.plot([i, i + offset], [mean, test_delta], color="black", linewidth=0.6, zorder=3)
+        ax.plot([i, i + offset], [mean, test_delta], color="0.6", linewidth=0.5, zorder=3)
         ax.errorbar(i, mean, yerr=sd, fmt="o", color="black", markersize=3.5, capsize=2, elinewidth=0.8,
                     zorder=4, label="Fold mean ± 1 SD" if i == 0 else None)
         ax.plot(i + offset, test_delta, "D", markerfacecolor="white", markeredgecolor="black", markersize=4,
@@ -223,27 +238,36 @@ def make_fig3(preds, name):
 # ---------- Figure 4 helpers ----------
 
 def draw_threshold_panel(ax):
-    """Precision, recall and F1 against the decision threshold (10-fold OOF), both models."""
+    """Precision and recall against the decision threshold (10-fold OOF), both models."""
     sweep = read_table("threshold_sweep")
     sweep = sweep[sweep["source"] == "oof"]
     colors = {"LR": cfg.COLOR_LR, "XGB": cfg.COLOR_XGB}
-    styles = {"precision": "-", "recall": "--", "f1": ":"}
+    styles = {"LR": "-", "XGB": XGB_DASH}
+    markers = {"precision": "o", "recall": "x"}  # circle vs cross: distinct in greyscale
+    # sweep thresholds are on a 0.01 grid, so every 10th point is a multiple of 0.1
+    thresholds = np.round(np.arange(0, 0.81, 0.1), 2)
 
     for model in ["LR", "XGB"]:
-        part = sweep[sweep["model"] == model]
-        for metric, style in styles.items():
-            ax.plot(part["threshold"], part[metric], color=colors[model], linestyle=style, linewidth=1)
+        part = sweep[sweep["model"] == model].sort_values("threshold")
+        every = [i for i, t in enumerate(np.round(part["threshold"].to_numpy(), 2)) if t in thresholds]
+        for metric, marker in markers.items():
+            ax.plot(part["threshold"], part[metric], color=colors[model], linestyle=styles[model], linewidth=1,
+                    marker=marker, markersize=3.5 if marker == "o" else 4, markeredgewidth=0.9 if marker == "x" else 0.6,
+                    markerfacecolor="none" if marker == "o" else colors[model], markevery=every)
 
-    # legend entries: colour = model, line style = metric
-    for model, label in [("LR", LABEL_LR), ("XGB", LABEL_XGB)]:
-        ax.plot([], [], color=colors[model], linewidth=1, label=label)
-    for metric, label in [("precision", "Precision"), ("recall", "Recall"), ("f1", "F1")]:
-        ax.plot([], [], color="0.3", linestyle=styles[metric], linewidth=1, label=label)
+    # legend entries: line = model, grey marker = metric
+    handles = [Line2D([], [], color=colors["LR"], linestyle="-", linewidth=1),
+               Line2D([], [], color=colors["XGB"], linestyle=XGB_DASH, linewidth=1),
+               Line2D([], [], color="0.3", linestyle="none", marker="o", markersize=3.5, markerfacecolor="none",
+                      markeredgewidth=0.6),
+               Line2D([], [], color="0.3", linestyle="none", marker="x", markersize=4, markeredgewidth=0.9)]
+    labels = [LABEL_LR, LABEL_XGB, "Precision", "Recall"]
 
     # above 0.8 almost nothing is flagged and precision is undefined/noisy, so the axis stops there
     ax.set_xlim(0, 0.8)
     ax.set_ylim(0, 1)
-    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=3, frameon=False, columnspacing=1.0)
+    ax.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, frameon=False,
+              columnspacing=1.0, handlelength=HANDLE_LENGTH)
     set_unit_axis(ax, "Threshold", "Score")
 
 
@@ -258,21 +282,21 @@ def draw_topk_delta_panel(ax):
             label="Mean")
     ax.axhline(0, color="0.5", linewidth=0.6, linestyle="--")
     for k in cfg.TOPK_TABLE:
-        ax.axvline(k * 100, color="0.7", linewidth=0.5, linestyle=":")
+        ax.axvline(k * 100, color="0.5", linewidth=0.6, linestyle=":")
     ax.set_xlim(5, 50)
-    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, frameon=False)
-    set_unit_axis(ax, "Customers contacted (%)", "Δ recall (XGBoost − LR)")
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, frameon=False, handlelength=HANDLE_LENGTH)
+    set_unit_axis(ax, "Customers contacted (%)", "Δ recall (XGBoost −\nlogistic regression)")
 
 
 def draw_confusion_panel(ax, counts, model_name, vmax):
     """One confusion matrix from table counts; rows = true class, columns = flagged or not."""
     matrix = np.array([[counts["tn"], counts["fp"]], [counts["fn"], counts["tp"]]])
-    image = ax.imshow(matrix, cmap="Blues", vmin=0, vmax=vmax, aspect="auto")
+    image = ax.imshow(matrix, cmap="Greys", vmin=0, vmax=vmax, aspect="auto")
 
     for row in range(2):
         for col in range(2):
             value = matrix[row, col]
-            text_color = "white" if value > vmax * 0.5 else "black"
+            text_color = "white" if value > vmax * 0.55 else "black"
             ax.text(col, row, str(value), ha="center", va="center", color=text_color)
 
     ax.set_xticks([0, 1])
@@ -334,9 +358,13 @@ def draw_importance_panel(ax):
     for line in ax.lines:  # forestplot draws its reference line in red; use grey instead
         if matplotlib.colors.to_hex(line.get_color()) == "#ff0000":
             line.set_color("0.5")
-    legend = ax.get_legend()
-    if legend is not None:
-        legend.set_title(None)
+    for line in ax.lines:  # XGBoost data markers: triangles (LR keeps squares)
+        if line.get_marker() == "s" and matplotlib.colors.to_hex(line.get_color()) == cfg.COLOR_XGB.lower():
+            line.set_marker("^")
+    handles = [Line2D([], [], color=cfg.COLOR_LR, linestyle="-", marker="s", markersize=3, linewidth=1),
+               Line2D([], [], color=cfg.COLOR_XGB, linestyle=XGB_DASH, marker="^", markersize=3, linewidth=1)]
+    ax.legend(handles, [LABEL_LR, LABEL_XGB], frameon=False, handlelength=HANDLE_LENGTH, handletextpad=1.0,
+              loc=ax.get_legend()._loc)
     ax.set_xticks([0, 0.1, 0.2, 0.3])
     ax.set_xlabel("Drop in PR-AUC")
 
@@ -348,12 +376,12 @@ def draw_tenure_fit_panel(ax):
 
     ax.plot(x, fit["observed_churn_rate"], color=cfg.COLOR_OBSERVED, marker="o", markersize=3, linewidth=1, label="Observed rate")
     ax.plot(x, fit["mean_pred_LR"], color=cfg.COLOR_LR, marker="s", markersize=3, linewidth=1, label=LABEL_LR)
-    ax.plot(x, fit["mean_pred_XGB"], color=cfg.COLOR_XGB, marker="^", markersize=3, linewidth=1, linestyle="--", label=LABEL_XGB)
+    ax.plot(x, fit["mean_pred_XGB"], color=cfg.COLOR_XGB, marker="^", markersize=3, linewidth=1, linestyle=XGB_DASH, label=LABEL_XGB)
 
     ax.set_xticks(x)
-    ax.set_xticklabels(fit["tenure_group"])
+    ax.set_xticklabels([str(g).replace("-", "–") for g in fit["tenure_group"]])
     ax.set_ylim(0, 0.65)
-    ax.legend(loc="upper right", frameon=False)
+    ax.legend(loc="upper right", frameon=False, handlelength=HANDLE_LENGTH)
     set_unit_axis(ax, "Tenure (months)", "Churn rate (observed or predicted)")
 
 

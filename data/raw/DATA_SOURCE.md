@@ -12,5 +12,5 @@
   (gender, SeniorCitizen, Partner, Dependents), services (phone, multiple lines, internet, online security,
   online backup, device protection, tech support, streaming TV, streaming movies), account (tenure, contract,
   paperless billing, payment method, monthly charges, total charges).
-- Known defect: 11 blank `TotalCharges` strings (all tenure 0, none churned); handled in `src/preprocess.py`.
-- The file is kept unmodified; all cleaning happens in `scripts/01_prepare_data.py`.
+- Known defect: 11 blank `TotalCharges` strings (all tenure 0, none churned); the cleaning functions live in `src/preprocess.py`.
+- The file is kept unmodified; `scripts/01_prepare_data.py` runs those cleaning functions and writes the processed train/test files.

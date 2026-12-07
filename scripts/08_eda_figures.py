@@ -22,7 +22,7 @@ from scipy.stats import gaussian_kde, norm
 import config as cfg
 from src import preprocess
 
-PANEL_W_MM = 55  # axes width of one panel (2 x 2 layout); label and tick space is added around it
+PANEL_W_MM = 69  # axes width of one panel (2 x 2 layout); label and tick space is added around it
 PANEL_H_MM = 38
 BOTTOM_MARGIN_PT = 30  # room under each panel for the x-axis label
 CONFIDENCE = 0.95  # Wilson interval level
@@ -36,6 +36,7 @@ CATEGORY_ORDER = {
 }
 BAR_ERR_LW = 0.6  # error-bar line width (pt)
 KDE_POINTS = 200  # evaluation points of the density curve
+HANDLE_LENGTH = 2.8  # legend line length (font units) so dashed lines read as dashed
 KDE_BANDWIDTH = 0.6  # kde smoothing multiplier on the default bandwidth (keeps the curve smooth but not flat)
 
 
@@ -196,15 +197,19 @@ def eda_summary(train):
 def draw_bars_panel(ax, table, column, overall, ylabel):
     """Horizontal churn-rate bars with Wilson error bars and the overall rate as a dashed line."""
     part = table[table["column"] == column].reset_index(drop=True)
-    part["label"] = part["category"] + "\n(n=" + part["n"].astype(str) + ")"
+    category = part["category"].replace({"No": "No internet"})
+    part["label"] = category + "\n(n = " + part["n"].map("{:,}".format) + ")"
 
     cns.barplot(data=part, x="rate", y="label", order=list(part["label"]), color=cfg.COLOR_CHURN, ax=ax)
+    for bar in ax.patches:  # exact palette colour, no transparency
+        bar.set_facecolor(cfg.COLOR_CHURN)
+        bar.set_alpha(1)
     ax.errorbar(part["rate"], np.arange(len(part)),
                 xerr=[part["rate"] - part["ci_low"], part["ci_high"] - part["rate"]],
                 fmt="none", ecolor="black", elinewidth=BAR_ERR_LW, capsize=1.5, capthick=BAR_ERR_LW)
     ax.axvline(overall, color="black", linestyle="--", linewidth=0.7, label=f"Overall {overall * 100:.1f}%")
     ax.set_xlim(0, 0.6)
-    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), frameon=False)  # above the axes, never over bars
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), frameon=False, handlelength=HANDLE_LENGTH)  # above the axes, never over bars
     set_unit_axis(ax, "Churn rate", ylabel)
 
 
@@ -216,7 +221,7 @@ def draw_tenure_panel(ax, by_tenure, overall):
     ax.axhline(overall, color="black", linestyle="--", linewidth=0.7, label=f"Overall {overall * 100:.1f}%")
     ax.set_xlim(0, TENURE_MAX)
     ax.set_ylim(0, None)
-    ax.legend(loc="upper right", frameon=False)
+    ax.legend(loc="upper right", frameon=False, handlelength=HANDLE_LENGTH)
     set_unit_axis(ax, "Tenure (months)", "Churn rate")
 
 
@@ -224,13 +229,13 @@ def draw_charges_panel(ax, train):
     """Monthly-charges density, each group normalised on its own (churned dashed, stayed solid)."""
     data = train[["MonthlyCharges", cfg.TARGET]].copy()
     data["Group"] = data[cfg.TARGET].map({1: "Churned", 0: "Stayed"})
-    grid = np.linspace(0, data["MonthlyCharges"].max() * 1.05, KDE_POINTS)  # start at 0: charges are never negative
+    grid = np.linspace(data["MonthlyCharges"].min(), data["MonthlyCharges"].max(), KDE_POINTS)  # density only inside the data range
     for group, color, style in [("Stayed", cfg.COLOR_STAYED, "-"), ("Churned", cfg.COLOR_CHURN, "--")]:
         values = data.loc[data["Group"] == group, "MonthlyCharges"]
         density = gaussian_kde(values, bw_method=gaussian_kde(values).factor * KDE_BANDWIDTH)(grid)  # integrates to 1 per group
         ax.plot(grid, density, color=color, linestyle=style, linewidth=1, label=group)
     ax.set_ylim(0, None)
-    ax.legend(loc="upper center", frameon=False)
+    ax.legend(loc="upper center", frameon=False, handlelength=HANDLE_LENGTH)
     set_unit_axis(ax, "Monthly charges", "Density")
 
 
