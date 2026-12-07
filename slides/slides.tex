@@ -1,0 +1,426 @@
+% !TEX program = xelatex
+\documentclass[11pt, aspectratio=169, t]{beamer}
+
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setmainlanguage{english}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{amssymb}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc}
+
+% --- Typography (System Arial) ---
+\setmainfont{Arial}
+\setsansfont{Arial}
+
+% --- Minimalist Academic Palette ---
+\definecolor{titleNavy}{HTML}{13293D}
+\definecolor{accentTeal}{HTML}{0D6E5C}
+\definecolor{proseGray}{HTML}{4A5568}
+\definecolor{footGray}{HTML}{5A6577}
+\definecolor{mutedLine}{HTML}{CBD5E1}
+\definecolor{softRow}{HTML}{F8FAFC}
+\definecolor{colorLR}{HTML}{E69F00}
+\definecolor{colorXGB}{HTML}{0072B2}
+\definecolor{colorChurn}{HTML}{CC79A7}
+\definecolor{colorStay}{HTML}{999999}
+
+% --- Presentation metadata ---
+\newcommand{\presTitle}{Logistic Regression Comes Close\\to XGBoost in Telecom Churn Prediction}
+\newcommand{\presEyebrow}{Research Through Data Visualisation}
+\newcommand{\presAuthor}{[First name] [Last name]}
+\newcommand{\presDept}{Faculty of Data Science and Artificial Intelligence}
+\newcommand{\presUniv}{National Economics University}
+\newcommand{\presRepo}{Repository: [GitHub / Repository Link]}
+\newcommand{\presDate}{07/12/2026}
+
+% --- Beamer setup (pure white minimalist canvas) ---
+\setbeameroption{hide notes}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{background canvas}{bg=white}
+\setbeamercolor{normal text}{fg=proseGray}
+\usebeamercolor[fg]{normal text}
+\setbeamertemplate{headline}{}
+\setbeamertemplate{itemize item}{\color{accentTeal}$\blacktriangleright$}
+\setbeamertemplate{itemize subitem}{\color{accentTeal}\textbullet}
+\setbeamersize{text margin left=0.80cm, text margin right=0.80cm}
+
+\newlength{\slidewidth}
+\newlength{\slideheight}
+\setlength{\slidewidth}{\the\paperwidth}
+\setlength{\slideheight}{\the\paperheight}
+
+% --- Clean left-aligned title (no blue header bar) ---
+\setbeamertemplate{frametitle}{%
+    \vspace*{0.12cm}%
+    {\color{titleNavy}\bfseries\fontsize{13.6}{16.6}\selectfont\insertframetitle\par}%
+    \vspace*{0.04cm}%
+}
+
+% --- Minimalist footer on Slides 2..15 (reserves 0.72cm real height, 0pt overfull) ---
+\setbeamertemplate{footline}{%
+    \vbox to 0.72cm{\vfill
+        \hbox to \paperwidth{\hspace{0.80cm}{\color{mutedLine}\rule{14.40cm}{0.5pt}}\hfill}%
+        \vspace{3pt}%
+        \hbox to \paperwidth{\hspace{0.80cm}{\color{footGray}\fontsize{8.5}{10}\selectfont Telco churn prediction: LR vs.\ XGBoost}\hfill{\color{footGray}\fontsize{8.5}{10}\selectfont\insertframenumber\ / 15}\hspace{0.80cm}}%
+        \vspace{0.18cm}%
+    }%
+}
+
+% --- Helper for calm 1-2 line bottom takeaway ---
+\newcommand{\takeaway}[1]{%
+    \vspace{0.06cm}%
+    {\color{proseGray}\fontsize{8.8}{11.4}\selectfont #1\par}%
+}
+
+\begin{document}
+
+% ============================================================================
+% SLIDE 1: COVER
+% ============================================================================
+\begin{frame}[plain]
+    \begin{tikzpicture}[remember picture, overlay]
+        \fill[white] (current page.south west) rectangle (current page.north east);
+
+        % Eyebrow
+        \node[anchor=north west, text=accentTeal, font=\bfseries\fontsize{10.5}{13}\selectfont,
+              xshift=1.10cm, yshift=-1.60cm]
+            at (current page.north west) {\presEyebrow};
+
+        % Main 2-line title
+        \node[anchor=north west, text=titleNavy, font=\bfseries\fontsize{18.2}{23.5}\selectfont,
+              align=left, text width=14.2cm, xshift=1.10cm, yshift=-2.15cm]
+            at (current page.north west) {\presTitle};
+
+        % Thin teal accent line
+        \draw[accentTeal, line width=2.0pt]
+            ([xshift=1.10cm, yshift=-4.02cm]current page.north west) --
+            ([xshift=3.80cm, yshift=-4.02cm]current page.north west);
+
+        % Left-aligned author block
+        \node[anchor=north west, text=titleNavy, font=\bfseries\fontsize{11}{14}\selectfont,
+              xshift=1.10cm, yshift=-4.48cm]
+            at (current page.north west) {\presAuthor};
+        \node[anchor=north west, text=proseGray, font=\fontsize{10}{13.8}\selectfont,
+              align=left, xshift=1.10cm, yshift=-4.98cm]
+            at (current page.north west) {%
+                \presDept\\
+                \presUniv\\
+                \presRepo%
+            };
+
+        \node[anchor=south west, text=footGray, font=\fontsize{9.5}{12}\selectfont,
+              xshift=1.10cm, yshift=0.65cm]
+            at (current page.south west) {\presDate};
+    \end{tikzpicture}
+\end{frame}
+\setcounter{framenumber}{1}
+
+% ============================================================================
+% SLIDE 2: RESEARCH QUESTIONS
+% ============================================================================
+\begin{frame}
+\frametitle{Does a complex tree model beat a linear baseline under a real budget?}
+
+\vspace{-0.14cm}
+{\raggedright\color{proseGray}\fontsize{9.0}{11.6}\selectfont
+Customer churn means subscribers cancelling their service. In our telecom dataset, \textbf{26.5\%} of customers churn. Because retention teams can call only a limited share of subscribers each month, models must rank the riskiest customers first.\par}
+
+\vspace{0.03cm}
+{\color{mutedLine}\rule{\textwidth}{0.6pt}}
+\vspace{0.03cm}
+
+\begin{tabular}{@{}p{0.55cm}>{\raggedright\arraybackslash}p{13.15cm}@{}}
+    {\color{accentTeal}\bfseries\fontsize{13.5}{15.5}\selectfont 1.} &
+    {\color{titleNavy}\bfseries\fontsize{10.6}{12.6}\selectfont RQ1 --- Overall ranking and probability quality}\\[1pt]
+    & {\color{proseGray}\fontsize{9.0}{11.5}\selectfont Across 10-fold cross-validation and a held-out test set, how much does XGBoost improve ranking quality (PR-AUC, ROC-AUC) over logistic regression?}\\[2.5pt]
+    {\color{accentTeal}\bfseries\fontsize{13.5}{15.5}\selectfont 2.} &
+    {\color{titleNavy}\bfseries\fontsize{10.6}{12.6}\selectfont RQ2 --- Outreach decisions under fixed budgets}\\[1pt]
+    & {\color{proseGray}\fontsize{9.0}{11.5}\selectfont When a retention campaign contacts only the top \textit{k}\% highest-risk customers (5\% to 50\%), does XGBoost catch meaningfully more churners than logistic regression?}%
+\end{tabular}
+
+\end{frame}
+
+% ============================================================================
+% SLIDE 3: DATA & PREPARATION
+% ============================================================================
+\begin{frame}
+\frametitle{Raw customer records become a clean modelling table}
+
+\vspace{0.02cm}
+\begin{columns}[T]
+    \column{0.46\textwidth}
+    {\color{titleNavy}\bfseries\fontsize{21}{23}\selectfont 7,043}\ \ {\color{proseGray}\fontsize{10.5}{12.5}\selectfont customers}\\[2.5pt]
+    \fontsize{8.8}{11.8}\selectfont
+    \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{1,869 churners (26.5\%)} kept at true base rate with no resampling.
+        \item \textbf{11} blank total-charges entries (all at tenure 0, 0 churned) set to \textbf{0}; \textbf{0} other missing cells.
+        \item \textbf{22} exact duplicate feature profiles kept.
+    \end{itemize}
+
+    \vspace{0.04cm}
+    {\color{titleNavy}\bfseries\fontsize{16.5}{19}\selectfont 5,634} {\fontsize{9.5}{11.5}\selectfont train} \ {\color{accentTeal}\bfseries /} \ {\color{titleNavy}\bfseries\fontsize{16.5}{19}\selectfont 1,409} {\fontsize{9.5}{11.5}\selectfont test}\\[1.5pt]
+    \fontsize{8.5}{11.1}\selectfont
+    80 / 20 stratified split (seed 42); both sets hold 26.5\% churn. Note: \textbf{13} test rows share all 19 predictors with a training row.
+
+    \column{0.50\textwidth}
+    {\color{titleNavy}\bfseries\fontsize{21}{23}\selectfont 19}\ \ {\color{proseGray}\fontsize{10.5}{12.5}\selectfont predictors} {\fontsize{8.8}{11.2}\selectfont (3 numeric, 16 categorical)}\\[2pt]
+    \fontsize{8.5}{11.0}\selectfont
+    \textbf{\color{titleNavy}Demographics (4):} Gender, Senior citizen, Partner, Dependents.\\[1.5pt]
+    \textbf{\color{titleNavy}Services (9):} Phone service, Multiple lines, Internet service (DSL / Fiber / No), Online security, Online backup, Device protection, Tech support, Streaming TV, Streaming movies.\\[1.5pt]
+    \textbf{\color{titleNavy}Account \& Billing (6):} Tenure, Contract term, Paperless billing, Payment method, Monthly charges, Total charges.\\[2pt]
+    {\color{accentTeal}$\blacktriangleright$}\ Merged redundant ``No internet/phone service'' labels into ``No'' so every feature stays clean.
+\end{columns}
+
+\par\vspace{0.20cm}
+{\color{mutedLine}\rule{\textwidth}{0.5pt}}\\[3pt]
+{\color{accentTeal}\bfseries\fontsize{8.2}{10.5}\selectfont Source \& Licence:}\ {\color{footGray}\fontsize{8.2}{10.5}\selectfont IBM Telco Customer Churn (Kaggle BlastChar v1, accessed 7 Dec 2026); ``Data files \copyright\ Original Authors'', non-commercial coursework.\par}
+
+\end{frame}
+
+% ============================================================================
+% SLIDE 4: EDA 1 (SEGMENTS)
+% ============================================================================
+\begin{frame}
+\frametitle{Churn concentrates in month-to-month and fiber-optic plans}
+
+\begin{center}
+    \includegraphics[width=0.98\textwidth, height=4.55cm, keepaspectratio]{figures/s4_eda_segments.pdf}
+\end{center}
+
+\takeaway{Month-to-month customers churn at \textbf{42.7\%} versus \textbf{2.9\%} on two-year contracts (95\% Wilson intervals, training set \textit{n} = 5,634). Fiber-optic subscribers churn at \textbf{42.1\%}, more than double DSL (18.7\%) and nearly six times no internet (7.2\%).}
+
+\end{frame}
+
+% ============================================================================
+% SLIDE 5: EDA 2 (TENURE & CHARGES)
+% ============================================================================
+\begin{frame}
+\frametitle{Churn peaks in the first months and aligns with higher bills}
+
+\begin{center}
+    \includegraphics[width=0.98\textwidth, height=4.55cm, keepaspectratio]{figures/s5_eda_tenure_charges.pdf}
+\end{center}
+
+\takeaway{Churn peaks at \textbf{57.5\%} in months 0--2, drops to \textbf{30.8\%} at months 12--14, and reaches \textbf{4.4\%} by months 69--72 (median tenure 10 vs.\ 38 months). Churned customers also pay higher median monthly charges (\textbf{79.95} vs.\ \textbf{64.40}).}
+
+\end{frame}
+
+% ============================================================================
+% SLIDE 6: EDA 3 (INTERACTION HEATMAPS - OPTION A)
+% ============================================================================
+\begin{frame}
+\frametitle{Combined segments show mostly additive churn shifts}
+
+\begin{center}
+    \includegraphics[width=0.98\textwidth, height=4.55cm, keepaspectratio]{figures/s6_eda_heatmaps.pdf}
+\end{center}
+
+\takeaway{Fiber-optic service raises churn sharply in every contract column (55.1\% month-to-month, 18.6\% one-year), a consistent shift well suited to logistic regression. Tenure lowers churn mainly inside month-to-month contracts (54.4\% to 27.7\%).}
+
+\end{frame}
+
+% ============================================================================
+% SLIDE 7: FROM PROFILE TO CONTACT LIST
+% ============================================================================
+\begin{frame}
+\frametitle{From a customer profile to a retention contact list}
+
+{\color{accentTeal}\bfseries\fontsize{9.5}{11}\selectfont Family C: Predictive Machine Learning}\\[10pt]
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth]
+    \draw[mutedLine, line width=0.9pt] (0, 0) rectangle (4.0, 1.30);
+    \node[text width=3.7cm, align=center, font=\fontsize{9}{11.5}\selectfont] at (2.0, 0.65) {%
+        {\color{titleNavy}\textbf{19 Predictors}}\\
+        demographics, services, billing%
+    };
+
+    \draw[->, accentTeal, line width=1.4pt] (4.10, 0.65) -- (4.95, 0.65);
+
+    \draw[mutedLine, line width=0.9pt] (5.05, 0) rectangle (9.05, 1.30);
+    \node[text width=3.7cm, align=center, font=\fontsize{9}{11.5}\selectfont] at (7.05, 0.65) {%
+        {\color{titleNavy}\textbf{Risk Score (0 to 1)}}\\
+        predicted churn probability%
+    };
+
+    \draw[->, accentTeal, line width=1.4pt] (9.15, 0.65) -- (10.00, 0.65);
+
+    \draw[accentTeal, line width=1.2pt] (10.10, 0) rectangle (14.20, 1.30);
+    \node[text width=3.8cm, align=center, font=\fontsize{9}{11.5}\selectfont] at (12.15, 0.65) {%
+        {\color{titleNavy}\textbf{Rank \& Contact Top \textit{k}\%}}\\
+        match retention capacity%
+    };
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.20cm}
+\begin{columns}[T]
+    \column{0.47\textwidth}
+    {\color{titleNavy}\bfseries\fontsize{10.5}{13}\selectfont Fixed 0.50 score cutoff (unfair)}\\[4pt]
+    {\fontsize{9.2}{12.5}\selectfont Flags \textbf{22.5\%} of test customers under LR versus \textbf{21.1\%} under XGBoost, confounding ranking quality with list size.}
+
+    \column{0.47\textwidth}
+    {\color{accentTeal}\bfseries\fontsize{10.5}{13}\selectfont Budget-matched top-\textit{k}\% list (fair)}\\[4pt]
+    {\fontsize{9.2}{12.5}\selectfont Sorts scores from highest to lowest and contacts the exact same share of customers (e.g., top 10\%, 20\%, 30\%) for both models.}
+\end{columns}
+
+\par\vspace{0.42cm}
+\takeaway{Ranking customers by predicted churn risk separates true targeting quality from arbitrary cutoffs and mirrors how retention campaigns operate under fixed staffing budgets.}
+
+\end{frame}
+
+% ============================================================================
+% SLIDE 8: TWO SCORING ENGINES
+% ============================================================================
+\begin{frame}
+\frametitle{Two scoring engines: smooth linear sum vs. step-shaped trees}
+
+{\color{accentTeal}\bfseries\fontsize{9.5}{11}\selectfont Family C: Predictive Machine Learning}\\[4pt]
+
+\begin{center}
+    \includegraphics[width=0.98\textwidth, height=4.15cm, keepaspectratio]{figures/s8_models_mechanism.pdf}
+\end{center}
+
+\takeaway{Logistic regression (1 setting, \textit{C} = 70.17) passes one weighted sum through a smooth S-curve. XGBoost (6 settings) chose 379 depth-1 trees (learning rate 0.05) that bend single predictors into steps without feature interactions.}
+
+\end{frame}
+
+% ============================================================================
+% SLIDE 9: FAIR VALIDATION & METRICS
+% ============================================================================
+\begin{frame}
+\frametitle{How we evaluate and compare both models fairly}
+
+\vspace{0.04cm}
+\begin{columns}[T]
+    \column{0.47\textwidth}
+    {\color{titleNavy}\bfseries\fontsize{11}{13.5}\selectfont (a) Leakage-free validation}\\[5pt]
+    \begin{tikzpicture}
+        \fill[titleNavy] (0, 0) rectangle (4.85, 0.46);
+        \fill[accentTeal] (4.93, 0) rectangle (6.20, 0.46);
+        \node[text=white, font=\bfseries\footnotesize] at (2.425, 0.23) {Train: 5,634 (80\%)};
+        \node[text=white, font=\bfseries\fontsize{7.5}{9}\selectfont] at (5.565, 0.23) {Test 20\%};
+    \end{tikzpicture}\\[5pt]
+    \fontsize{9.0}{12.2}\selectfont
+    \begin{itemize}\setlength{\itemsep}{2.5pt}
+        \item \textbf{10-fold CV} on training rows for model comparison; \textbf{5-fold inner CV} for setting selection.
+        \item Numeric scaling fits strictly inside CV for LR only; \textbf{1,409} test rows stay locked until the end.
+        \item Checked against default LR (\textit{C} = 1) and default XGBoost baselines.
+    \end{itemize}
+
+    \column{0.49\textwidth}
+    {\color{titleNavy}\bfseries\fontsize{11}{13.5}\selectfont (b) Metrics built for 26.5\% churn}\\[5pt]
+    \fontsize{9.0}{12.2}\selectfont
+    \begin{itemize}\setlength{\itemsep}{2.5pt}
+        \item \textbf{Why not plain accuracy?} Predicting nobody churns already scores \textbf{73.5\%} accuracy while missing every churner.
+        \item \textbf{PR-AUC:} Precision-recall ranking quality above a 0.265 random baseline.
+        \item \textbf{Cumulative gains:} Share of all churners captured as outreach grows from 0\% to 100\%.
+        \item \textbf{Recall at top-\textit{k}\%:} Share of churners caught inside a fixed contact budget.
+    \end{itemize}
+\end{columns}
+
+\par\vspace{0.30cm}
+\takeaway{Pipeline-isolated cross-validation prevents data leakage, while PR-AUC, cumulative gains, and budget-matched recall measure performance directly relevant to retention teams.}
+
+\end{frame}
+
+% ============================================================================
+% SLIDE 10: RQ1 RESULTS
+% ============================================================================
+\begin{frame}
+\frametitle{RQ1: XGBoost leads by +0.0068 PR-AUC in cross-validation}
+
+\begin{center}
+    \includegraphics[width=0.98\textwidth, height=4.55cm, keepaspectratio]{figures/s10_rq1_results.pdf}
+\end{center}
+
+\takeaway{Cumulative gains overlap (51.2\% LR vs.\ 50.8\% XGB at 20\% budget), and the CV PR-AUC gap (\textbf{+0.0068 ± 0.0118}, 8/10 folds) is smaller than fold variation. Caveat: the +0.0399 test PR-AUC gap reflects split noise across 374 churners.}
+
+\end{frame}
+
+% ============================================================================
+% SLIDE 11: RQ2 RESULTS
+% ============================================================================
+\begin{frame}
+\frametitle{RQ2: Recall differences flip sign 8 times across outreach budgets}
+
+\begin{center}
+    \includegraphics[width=0.96\textwidth, height=4.55cm, keepaspectratio]{figures/s11_rq2_budget_sweep.pdf}
+\end{center}
+
+\takeaway{Across 46 outreach budgets (5\%--50\%), mean recall difference stays within \textbf{−0.0040 to +0.0120} (34 positive, 11 negative, 1 tie at 33\%, 8 sign changes). With 45 of 46 bands including zero (only \textit{k} = 25\% clears zero), differences sit within noise.}
+
+\end{frame}
+
+% ============================================================================
+% SLIDE 12: MODEL VALIDATION 1 (CONFUSION MATRICES)
+% ============================================================================
+\begin{frame}
+\frametitle{Top 20\% test budget catches 186 vs. 187 churners}
+
+\begin{center}
+    \includegraphics[width=0.90\textwidth, height=4.45cm, keepaspectratio]{figures/s12_confusion_top20.pdf}
+\end{center}
+
+\takeaway{Out of 1,409 held-out test customers (374 churners), logistic regression catches \textbf{186} churners and XGBoost catches \textbf{187}---a 1-customer difference. Before setting selection, default XGBoost (0.633 CV PR-AUC) trailed default LR (0.664).}
+
+\end{frame}
+
+% ============================================================================
+% SLIDE 13: MODEL VALIDATION 2 (DRIVERS & TENURE FIT)
+% ============================================================================
+\begin{frame}
+\frametitle{Both models rely on the same drivers and track tenure closely}
+
+\begin{center}
+    \includegraphics[width=0.98\textwidth, height=4.55cm, keepaspectratio]{figures/s13_drivers_tenure.pdf}
+\end{center}
+
+\takeaway{Tenure and Internet service top both models; LR shows larger drops because correlated billing features share linear weight. Across test tenure bins, XGBoost tracks months 0--12 slightly closer (50.8\% vs.\ 47.8\% against 55.6\% observed).}
+
+\end{frame}
+
+% ============================================================================
+% SLIDE 14: FINDINGS, RECOMMENDATION & LIMITS
+% ============================================================================
+\begin{frame}
+\frametitle{Findings, business recommendation, and four study limits}
+
+\vspace{0.02cm}
+\begin{itemize}\setlength{\itemsep}{3pt}\fontsize{9.2}{12.2}\selectfont
+    \item \textbf{\color{titleNavy}RQ1.} In 10-fold CV, XGBoost leads logistic regression by only \textbf{+0.0068} PR-AUC (±0.0118 fold SD) and captures virtually identical cumulative gains (51.2\% LR vs.\ 50.8\% XGB at 20\% budget), because its depth-1 trees act additively like LR.
+    \item \textbf{\color{titleNavy}RQ2.} Across 46 outreach budgets (5\%--50\%), recall differences flip sign \textbf{8 times} and 45 of 46 error bands include zero; at a 20\% held-out test budget, both models differ by \textbf{1 churner} (186 vs.\ 187 out of 374).
+    \item \textbf{\color{titleNavy}Recommendation.} Deploy \textbf{logistic regression} for transparency and low maintenance; pick top-\textit{k}\% by call-centre capacity (LR test set: top 10\% → 28\% recall / 74\% prec; 20\% → 50\% / 66\%; 30\% → 65\% / 57\%).
+\end{itemize}
+
+\vspace{0.05cm}
+{\color{mutedLine}\rule{\textwidth}{0.5pt}}\\[4pt]
+{\color{proseGray}\fontsize{8.5}{11.4}\selectfont
+\textbf{Study limits:} (1) Single 7,043-customer snapshot without formal hypothesis tests; (2) no contact-cost or customer-value model; (3) 26.5\% class balance and 22 duplicate profiles kept (13 test rows match a training row); (4) asymmetric search (40 configs of 6 XGB settings vs.\ 27 values of 1 LR setting) without nested CV.\par}
+
+\end{frame}
+
+% ============================================================================
+% SLIDE 15: REFERENCES
+% ============================================================================
+\begin{frame}
+\frametitle{References}
+
+\vspace{0.04cm}
+\begin{itemize}\setlength{\itemsep}{5pt}\fontsize{9.0}{12.2}\selectfont
+    \item BlastChar, ``Telco customer churn,'' Kaggle dataset (IBM sample data), version 1, 2018. Available: \textsf{kaggle.com/datasets/blastchar/telco-customer-churn} (accessed Dec.\ 7, 2026).
+    \item T.\ Chen and C.\ Guestrin, ``XGBoost: A scalable tree boosting system,'' in \textit{Proc.\ 22nd ACM SIGKDD Int.\ Conf.\ Knowl.\ Discovery Data Mining}, 2016, pp.\ 785--794.
+    \item T.\ Saito and M.\ Rehmsmeier, ``The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets,'' \textit{PLOS ONE}, vol.\ 10, no.\ 3, e0118432, 2015.
+    \item R.\ van den Goorbergh, M.\ van Smeden, D.\ Timmerman, and B.\ Van Calster, ``The harm of class imbalance corrections for risk prediction models,'' \textit{J.\ Amer.\ Med.\ Inform.\ Assoc.}, vol.\ 29, no.\ 9, pp.\ 1525--1534, 2022.
+    \item E.\ Christodoulou \textit{et al.}, ``A systematic review shows no performance benefit of machine learning over logistic regression for clinical prediction models,'' \textit{J.\ Clin.\ Epidemiol.}, vol.\ 110, pp.\ 12--22, 2019.
+\end{itemize}
+
+\vspace{0.14cm}
+{\color{footGray}\fontsize{9.2}{12}\selectfont\textit{Full bibliography in the accompanying paper.}\par}
+
+\end{frame}
+
+\end{document}
