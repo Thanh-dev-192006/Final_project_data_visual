@@ -2,12 +2,15 @@
 # Pre-delivery audit of the paper.  Run from anywhere:  bash scripts/audit.sh
 cd "$(dirname "$0")/.." || exit 1
 
+PAPER_DIR="paper"
+[ ! -d "$PAPER_DIR" ] && [ -d "../paper" ] && PAPER_DIR="../paper"
+
 TECTONIC="${TECTONIC:-$HOME/tools/tectonic/tectonic.exe}"
 if [ -x ".venv/Scripts/python" ]; then PY=".venv/Scripts/python"
 elif [ -x ".venv/bin/python" ]; then PY=".venv/bin/python"
 else PY="python"; fi
 
-mkdir -p paper/build
+mkdir -p "$PAPER_DIR/build"
 declare -a NAMES RESULTS
 fails=0
 record() { # name status
@@ -19,18 +22,18 @@ record() { # name status
 echo "== 1. Compile"
 reason=""
 # Remove the previous build so a failed compile can never leave a stale PDF for the page check.
-rm -f paper/build/main.pdf paper/build/main.log
+rm -f "$PAPER_DIR/build/main.pdf" "$PAPER_DIR/build/main.log"
 if [ -x "$TECTONIC" ] || command -v "$TECTONIC" >/dev/null 2>&1; then
-  (cd paper && "$TECTONIC" -X compile main.tex --outdir build --keep-logs) > paper/build/compile_stdout.txt 2>&1
+  (cd "$PAPER_DIR" && "$TECTONIC" -X compile main.tex --outdir build --keep-logs) > "$PAPER_DIR/build/compile_stdout.txt" 2>&1
   rc=$?
 elif command -v latexmk >/dev/null 2>&1; then
-  (cd paper && latexmk -pdf -interaction=nonstopmode -outdir=build main.tex) > paper/build/compile_stdout.txt 2>&1
+  (cd "$PAPER_DIR" && latexmk -pdf -interaction=nonstopmode -outdir=build main.tex) > "$PAPER_DIR/build/compile_stdout.txt" 2>&1
   rc=$?
 else
   rc=127; reason="neither tectonic nor latexmk found"
 fi
 [ $rc -ne 0 ] && reason="${reason:-compiler exit code $rc}"
-LOG=paper/build/main.log
+LOG="$PAPER_DIR/build/main.log"
 bad=""
 if [ -f "$LOG" ]; then
   bad=$( {
@@ -48,18 +51,18 @@ if [ -n "$bad" ]; then
   echo "$bad" | head -20
   reason="${reason:+$reason; }log problems ($(echo "$bad" | wc -l) lines)"
 fi
-if [ -n "$reason" ]; then record "Compile" FAIL "$reason"; tail -5 paper/build/compile_stdout.txt; else record "Compile" PASS; fi
+if [ -n "$reason" ]; then record "Compile" FAIL "$reason"; tail -5 "$PAPER_DIR/build/compile_stdout.txt"; else record "Compile" PASS; fi
 
 # ---- 2. checker
 echo "== 2. Checker"
-"$PY" paper/check_paper.py --no-build > paper/build/check_paper.txt 2>&1
+"$PY" "$PAPER_DIR/check_paper.py" --no-build > "$PAPER_DIR/build/check_paper.txt" 2>&1
 rc=$?
-grep -E '^(\[ERROR\]|\[WARN\]|\[REVIEW\]|Word count:)' paper/build/check_paper.txt
+grep -E '^(\[ERROR\]|\[WARN\]|\[REVIEW\]|Word count:)' "$PAPER_DIR/build/check_paper.txt"
 if [ $rc -ne 0 ]; then record "Checker" FAIL "check_paper.py exit $rc"; else record "Checker" PASS; fi
 
 # ---- 3. words
 echo "== 3. Words"
-wline=$(grep '^Word count:' paper/build/check_paper.txt)
+wline=$(grep '^Word count:' "$PAPER_DIR/build/check_paper.txt")
 prose=$(echo "$wline" | sed -n 's/.*prose \([0-9]*\),.*/\1/p')
 total=$(echo "$wline" | sed -n 's/.*prose+captions \([0-9]*\).*/\1/p')
 if [ -z "$total" ]; then record "Words" FAIL "could not parse word count"
@@ -70,13 +73,13 @@ fi
 
 # ---- 4. numbers
 echo "== 4. Numbers"
-"$PY" paper/trace_numbers.py
+"$PY" "$PAPER_DIR/trace_numbers.py"
 if [ $? -ne 0 ]; then record "Numbers" FAIL "untraced numbers (see above)"; else record "Numbers" PASS; fi
 
 # ---- 5. pages
 echo "== 5. Pages"
-if "$PY" paper/render_pages.py paper/build/main.pdf paper/build/pages 150; then
-  echo "pages dir: paper/build/pages"; record "Pages" PASS
+if "$PY" "$PAPER_DIR/render_pages.py" "$PAPER_DIR/build/main.pdf" "$PAPER_DIR/build/pages" 150; then
+  echo "pages dir: $PAPER_DIR/build/pages"; record "Pages" PASS
 else record "Pages" FAIL "render_pages.py failed"; fi
 
 # ---- summary
