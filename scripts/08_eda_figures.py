@@ -189,6 +189,9 @@ def eda_summary(train):
         items[f"monthly_charges_median_{name}"] = group["MonthlyCharges"].median()
         items[f"monthly_charges_q1_{name}"] = group["MonthlyCharges"].quantile(0.25)
         items[f"monthly_charges_q3_{name}"] = group["MonthlyCharges"].quantile(0.75)
+        # shape of the two-peaked density in Fig. 1d: low-charge peak (< 30) and high-charge mass (>= 70)
+        items[f"monthly_charges_share_below_30_{name}"] = (group["MonthlyCharges"] < 30).mean()
+        items[f"monthly_charges_share_70_plus_{name}"] = (group["MonthlyCharges"] >= 70).mean()
     return pd.DataFrame({"item": list(items), "value": pd.Series(list(items.values()), dtype=object)})
 
 

@@ -47,11 +47,11 @@ Expected runtime: a few minutes. All seeds and tunable parameters live in `confi
 | 04 | `scripts/04_rq1_metrics.py` | `results/tables/table1_threshold_free.csv`, `table1b_threshold_0_5.csv`, `rq1_*.csv` |
 | 05 | `scripts/05_rq2_operating_points.py` | `results/tables/table2_operating_points.csv`, `table2_delta.csv`, `confusion_top20_test.csv`, sweeps, `gains_curve.csv`, `topk_sweep_oof_summary.csv`, `threshold_recall_gap_oof.csv` |
 | 05b | `scripts/05b_permutation_importance.py` | `results/tables/permutation_importance.csv`, `tenure_fit.csv` |
-| 06 | `scripts/06_make_figures.py` | `figures/fig3`, `fig4`, `fig5` (`.pdf` and `.png`) |
+| 06 | `scripts/06_make_figures.py` | `figures/fig2`--`fig5` (`.pdf` and `.png`), `results/tables/calibration_bins_oof.csv` |
 | 08 | `scripts/08_eda_figures.py` | `figures/fig1.{pdf,png}`, `results/tables/data_profile.csv`, `eda_churn_by_category.csv`, `eda_churn_by_tenure.csv`, `eda_summary.csv` |
 | 09 | `scripts/09_key_numbers.py` | `docs/key_numbers.md` (numbers for the slides) |
 
-Paper figure numbering: Fig. 1 = `figures/fig1` (EDA), Fig. 2 = `figures/fig3` (RQ1), Fig. 3 = `figures/fig4` (RQ2), Fig. 4 = `figures/fig5` (explanation). Tables: I data profile, II threshold-free metrics, III operating points, IV strengths and weaknesses, V hyperparameters (appendix). Current figure captions are in `results/figure_captions.md`.
+Paper figure numbering matches the file names: Fig. 1 = `figures/fig1` (EDA), Fig. 2 = `fig2` (RQ1 fold differences), Fig. 3 = `fig3` (RQ1 curves), Fig. 4 = `fig4` (RQ2), Fig. 5 = `fig5` (explanation). Tables: I data profile, II threshold-free metrics, III operating points, IV strengths and weaknesses, V hyperparameters (appendix). Current figure captions are in `results/figure_captions.md`.
 
 ## Paper build and audit
 The paper is `paper/main.tex` (IEEEtran; the class file is fetched automatically by tectonic, or compile on Overleaf). The built `paper/main.pdf` is tracked.
@@ -76,7 +76,7 @@ scripts/             01-09 pipeline scripts, audit.sh
 data/raw/            original CSV and DATA_SOURCE.md
 data/processed/      train.csv, test.csv
 results/             tables/, predictions/, logs/, models/, figure_captions.md
-figures/             fig1, fig3, fig4, fig5 (.pdf, .png)
+figures/             fig1-fig5 (.pdf, .png)
 notebooks/           00_eda, 01_results_walkthrough
 paper/               main.tex, section .tex files, check_paper.py, trace_numbers.py, main.pdf
 slides/              defence slides (maintained separately)

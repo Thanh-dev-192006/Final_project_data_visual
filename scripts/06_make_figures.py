@@ -1,4 +1,4 @@
-"""Step 06: draw files fig3, fig4, fig5 (paper Fig. 2, 3, 4) from saved files only (no model is fitted here).
+"""Step 06: draw files fig2-fig5 (paper Fig. 2-5) from saved files only (no model is fitted here).
 
 Reads:  results/predictions/oof_train.csv, results/tables/*.csv
 Writes: figures/figN.pdf (vector, paper) and figures/figN.png (slides)
@@ -22,6 +22,10 @@ import config as cfg
 
 PANEL_W_MM = cfg.FIG_TWO_COL_MM / 2 - 22  # axes width of a 2-column panel (label and tick space is added)
 PANEL_H_MM = 45
+ROW3_W_MM = cfg.FIG_TWO_COL_MM / 3 - 19  # axes width when three panels share one row
+ROW3_H_MM = 40
+ROW2_H_MM = 42  # height of a one-row, two-panel figure
+ONE_COL_W_MM = cfg.FIG_ONE_COL_MM - 24  # axes width of a single-column figure
 BOTTOM_MARGIN_PT = 30  # room under each panel for the x-axis label
 LABEL_LR = "Logistic regression"
 LABEL_XGB = "XGBoost"
@@ -175,13 +179,26 @@ def draw_pr_panel(ax, preds):
     set_unit_axis(ax, "Recall", "Precision")
 
 
+def save_calibration_bins(preds):
+    """Write the 10 equal-count calibration bins of panel c to results/tables/calibration_bins_oof.csv."""
+    from sklearn.calibration import calibration_curve
+    rows = []
+    for model in ["LR", "XGB"]:
+        observed, predicted = calibration_curve(preds["y_true"], preds[model], n_bins=10, strategy="quantile")
+        for i, (o, q) in enumerate(zip(observed, predicted), start=1):
+            rows.append({"model": model, "bin": i, "mean_predicted": q, "observed_rate": o, "gap": o - q})
+    table = pd.DataFrame(rows)
+    table["abs_gap"] = table["gap"].abs()
+    table.to_csv(cfg.TABLE_DIR / "calibration_bins_oof.csv", index=False)
+    print(table.groupby("model")["abs_gap"].max())
+
+
 def draw_calibration_panel(ax, preds):
     """Calibration curves with the Brier score in the legend."""
     cns.calibrationplot(
         data=preds, true_label_col="y_true", pred_prob_cols=["LR", "XGB"],
         n_bins=10, strategy="quantile", ax=ax,
     )
-    briers = [t.get_text().split("Brier=")[1].rstrip(")") for t in ax.get_legend().get_texts()]
     restyle_xgb(ax, dashed=True, markersize=4)
     ax.lines[2].set_color("0.5")  # cnsplots' diagonal (black dashed) -> grey dotted
     ax.lines[2].set_linestyle(":")
@@ -192,7 +209,8 @@ def draw_calibration_panel(ax, preds):
         Line2D([], [], color=cfg.COLOR_XGB, linestyle=XGB_DASH, marker="^", markersize=4, linewidth=1),
         Line2D([], [], color="0.5", linestyle=":", linewidth=0.8),
     ]
-    labels = [f"{LABEL_LR} (Brier {briers[0]})", f"{LABEL_XGB} (Brier {briers[1]})", "Perfect calibration"]
+    # Brier scores are in Table II; short labels keep the legend clear of the diagonal
+    labels = [LABEL_LR, LABEL_XGB, "Perfect calibration"]
     ax.legend(handles, labels, loc="upper left", frameon=False, handlelength=HANDLE_LENGTH)
     set_unit_axis(ax, "Predicted probability", "Observed churn rate")
 
@@ -232,18 +250,25 @@ def draw_fold_delta_panel(ax):
     set_unit_axis(ax, "", DELTA_LABEL)
 
 
-def make_fig3(preds, name):
-    """File fig3 = paper Fig. 2: a cumulative gains, b PR, c calibration (10-fold OOF), d CV-vs-test difference."""
-    mp = new_figure()
-    ax = mp.panel("a", width=PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
-    draw_gains_panel(ax)
-    ax = mp.panel("b", width=PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
-    draw_pr_panel(ax, preds)
-    ax = mp.panel("c", width=PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
-    draw_calibration_panel(ax, preds)
-    ax = mp.panel("d", width=PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
+def make_fig2():
+    """File fig2 = paper Fig. 2 (single column): CV-vs-test XGB-minus-LR difference for the four metrics."""
+    mp = cns.multipanel(max_width=cfg.FIG_ONE_COL_MM, unit="mm")
+    ax = mp.panel("", width=ONE_COL_W_MM, height=40, unit="mm", margin_bottom=12)
     draw_fold_delta_panel(ax)
+    save_figure("fig2")
+
+
+def make_fig3(preds, name):
+    """File fig3 = paper Fig. 3, one row: a cumulative gains, b PR, c calibration (10-fold OOF)."""
+    mp = new_figure()
+    ax = mp.panel("a", width=ROW3_W_MM, height=ROW3_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
+    draw_gains_panel(ax)
+    ax = mp.panel("b", width=ROW3_W_MM, height=ROW3_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
+    draw_pr_panel(ax, preds)
+    ax = mp.panel("c", width=ROW3_W_MM, height=ROW3_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
+    draw_calibration_panel(ax, preds)
     save_figure(name)
+    save_calibration_bins(preds)
 
 
 # ---------- Figure 4 helpers ----------
@@ -309,44 +334,16 @@ def draw_topk_delta_panel(ax):
     set_unit_axis(ax, "Customers contacted (%)", "Δ recall (XGBoost −\nlogistic regression)")
 
 
-def draw_confusion_panel(ax, counts, model_name, vmax):
-    """One confusion matrix from table counts; rows = true class, columns = flagged or not."""
-    matrix = np.array([[counts["tn"], counts["fp"]], [counts["fn"], counts["tp"]]])
-    image = ax.imshow(matrix, cmap="Greys", vmin=0, vmax=vmax, aspect="auto")
-
-    for row in range(2):
-        for col in range(2):
-            value = matrix[row, col]
-            text_color = "white" if value > vmax * 0.55 else "black"
-            ax.text(col, row, str(value), ha="center", va="center", color=text_color)
-
-    ax.set_xticks([0, 1])
-    ax.set_yticks([0, 1])
-    ax.set_xticklabels(["Not flagged", "Flagged"])
-    ax.set_yticklabels(["Stayed", "Churned"])
-    ax.set_title(model_name)
-    set_unit_axis(ax, "Decision", "Actual")
-    return image
-
-
-CM_W_MM = 62  # confusion matrices are 2 x 2, so a small panel is enough
-CM_H_MM = 28
-
-
 def make_fig4():
-    """File fig4 = paper Fig. 3: a precision and recall vs threshold, b recall difference vs k, c confusion matrices."""
-    confusion = read_table("confusion_top20_test").set_index("model")
-    vmax = int(confusion[["tp", "fp", "fn", "tn"]].to_numpy().max())
+    """File fig4 = paper Fig. 4, one row: a precision and recall vs threshold, b recall difference vs k.
 
+    The top-20% confusion matrices were dropped from the figure: Table III already gives the same counts as rates.
+    """
     mp = new_figure()
-    ax = mp.panel("a", width=PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
+    ax = mp.panel("a", width=PANEL_W_MM, height=ROW2_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
     draw_threshold_panel(ax)
-    ax = mp.panel("b", width=PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
+    ax = mp.panel("b", width=PANEL_W_MM, height=ROW2_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
     draw_topk_delta_panel(ax)
-    ax = mp.panel("c", width=CM_W_MM, height=CM_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
-    draw_confusion_panel(ax, confusion.loc["LR"], LABEL_LR, vmax)
-    ax = mp.panel(" ", width=CM_W_MM, height=CM_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
-    draw_confusion_panel(ax, confusion.loc["XGB"], LABEL_XGB, vmax)
     save_figure("fig4")
 
 
@@ -410,11 +407,11 @@ def draw_tenure_fit_panel(ax):
 
 
 def make_fig5():
-    """File fig5 = paper Fig. 4: a permutation importance, b churn versus tenure."""
+    """File fig5 = paper Fig. 5: a permutation importance, b churn versus tenure."""
     mp = new_figure()
-    ax = mp.panel("a", width=PANEL_W_MM, height=70, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
+    ax = mp.panel("a", width=PANEL_W_MM, height=52, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
     draw_importance_panel(ax)
-    ax = mp.panel("b", width=PANEL_W_MM, height=70, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
+    ax = mp.panel("b", width=PANEL_W_MM, height=52, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
     draw_tenure_fit_panel(ax)
     save_figure("fig5")
 
@@ -424,7 +421,8 @@ def make_fig5():
 # 1. Style
 setup_style()
 
-# 2. Figure 3 (10-fold OOF)
+# 2. Figures 2 and 3 (10-fold OOF and test)
+make_fig2()
 make_fig3(oof_predictions(), "fig3")
 
 # 3. Figure 4

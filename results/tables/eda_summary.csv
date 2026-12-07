@@ -9,6 +9,10 @@ pearson_r_tenure_totalcharges,0.8296984390385458
 monthly_charges_median_churned,79.95
 monthly_charges_q1_churned,56.9
 monthly_charges_q3_churned,94.4
+monthly_charges_share_below_30_churned,0.08428093645484949
+monthly_charges_share_70_plus_churned,0.6869565217391305
 monthly_charges_median_stayed,64.4
 monthly_charges_q1_stayed,25.15
 monthly_charges_q3_stayed,88.17500000000001
+monthly_charges_share_below_30_stayed,0.2870258516549891
+monthly_charges_share_70_plus_stayed,0.4501087219135057
