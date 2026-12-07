@@ -38,7 +38,7 @@ Course: *Research Through Data Visualisation* (FDA, NEU Hanoi), 3rd-year student
 
 "You do not need the most complex technique. You need a question, a defensible process, and a clear explanation."
 
-**Deadline: 30 Nov 2026.** Checkpoints: Proposal → Method and data → Preliminary results → Final. **[OPEN]** page limit, checkpoint dates, whether the proposal was approved with exactly these RQs, IEEE template (LaTeX vs Word).
+**Deadline: 7 Dec 2026** `[CHANGED 2026-12-07]` (originally 30 Nov 2026). Checkpoints: Proposal → Method and data → Preliminary results → Final. **[OPEN]** page limit, checkpoint dates, whether the proposal was approved with exactly these RQs, IEEE template (LaTeX vs Word).
 
 Tool: **Python + cnsplots** (lecturer's library).
 
@@ -213,19 +213,16 @@ Conventions:
 
 ---
 
-## 13. Paper plan (IEEE, ≤ 3,000 words)
+## 13. Paper (IEEE, ≤ 3,000 words) `[CHANGED 2026-12-07]`: status as submitted
 
-| Section | Words |
-|---|---|
-| Abstract + keywords | 150 |
-| Intro + Related Work + RQs | 500 |
-| Methodology (incl. Fig 2) | 800 |
-| Results (claim → evidence → reference, no interpretation) | 800 |
-| Discussion + Conclusion + limitations | 600 |
+Source in `paper/` (`main.tex` inputs `abstract`, `introduction`, `methods`, `results`, `discussion`, `appendix`, `references`); compiled with tectonic to `paper/build/main.pdf`, copied to `paper/main.pdf`. `bash scripts/audit.sh` must exit 0 before any commit (compile, `check_paper.py`, word count, number tracing, page renders).
 
-Related work needs real sources (DOIs) on: telecom churn prediction; LR vs gradient boosting on Telco; threshold/operating-point evaluation; calibration. **Never invent citations.** Cite dataset and software (scikit-learn, XGBoost, **Rashidi, F. (2026). cnsplots** **[UNVERIFIED]** details).
-
-Limitations to include: class imbalance (~26.5%), no nested CV (tuning uses the same 5,634 train rows), single dataset and single 80/20 test split, no explicit contact cost / customer lifetime value model, correlated features in permutation importance, XGB receives a larger tuning budget than LR (selection optimism, no nested CV), 13 test rows share features with a train row.
+- **Length:** 2,978 words of prose + captions (prose 2,643, captions 335); references and the appendix table are excluded. 7 pages.
+- **Structure:** Abstract + keywords; I. Introduction (related work, RQ1, RQ2); II. Methodology (Data with Table I data profile, Models, Tuning, Evaluation); III. Results (A. Data Exploration with Fig. 1, B. RQ1 with Table II and Fig. 2, C. RQ2 with Table III and Fig. 3, D. Predictor importance with Fig. 4); IV. Discussion (Table IV strengths/weaknesses, Limitations); V. Conclusion; appendix Table V (hyperparameters).
+- **Figures:** Fig. 1 = `fig1` (EDA), Fig. 2 = `fig3` (gains, PR, calibration, CV-vs-test dumbbell), Fig. 3 = `fig4` (threshold sweep, Δ recall vs budget, confusion matrices), Fig. 4 = `fig5` (permutation importance, tenure fit). No workflow/architecture figure (the concept diagram was dropped).
+- **References (14):** all checked against DOI/publisher/Crossref pages; verification notes are comments at the top of `paper/references.tex`. cnsplots details come from the week-9 lecture (now verified, no longer `[UNVERIFIED]`). **Never invent citations.**
+- **Limitations in the paper:** (1) class imbalance kept; (2) no nested CV, XGB chosen from a larger search; (3) trees near the upper bound, depth-2 within 0.001 tuning log-loss of depth 1; (4) one dataset, one 80/20 split, no formal significance test; (5) no contact-cost / customer-value model; (6) overlapping predictors in permutation importance; (7) 13 test rows duplicate a training row's predictors.
+- **Open:** author name and email are `TODO` in `paper/main.tex` (the user fills them in).
 
 ---
 
@@ -235,15 +232,17 @@ Four blocks (10 min talk + 5 min Q&A): Problem and RQs (`Fig 1`); Technique expl
 
 ---
 
-## 15. Timeline (updated 2026-11-21)
+## 15. Timeline `[CHANGED 2026-12-07]` (deadline 7 Dec 2026)
 
 | Date | Work |
 |---|---|
 | 21 Nov | Pipeline simplification & full verification [done] |
-| 22–23 | Hand-draw Fig 2 (`figures/src_diagrams/`) + fill `DATA_SOURCE.md` |
-| 24–27 | Write IEEE Paper (`paper/`, ≤ 3,000 words) |
-| 28–29 | Build Defence Slides (`slides/`) + rehearse 10-min talk & 5-min Q&A |
-| 30 | Buffer, final end-to-end check |
+| 23 Nov | Widened search space, re-ran steps 02–06 [done] |
+| 24–28 Nov | References verified (dates in `paper/references.tex` comments); first paper draft written, committed 7 Dec [done] |
+| 7 Dec | `DATA_SOURCE.md` filled; EDA figure (08), gains + CV-vs-test panels; audit harness; three audit rounds (claims, figures, repo hygiene); full `run_all.sh` rerun reproduces all tables and PNGs [done] |
+| 7 Dec | Author name/email in `paper/main.tex` (user); defence slides in `slides/` (separate session, numbers from `docs/key_numbers.md`); rehearse 10-min talk + 5-min Q&A [open] |
+
+The hand-drawn Fig. 2 concept diagram planned for 22–23 Nov was dropped (no workflow/architecture figure in the paper).
 
 ---
 
@@ -323,4 +322,4 @@ Pipeline flow: `raw -> processed -> predictions -> tables -> figures`. All scrip
     - XGBoost colour is now `#0072B2` and dashed (replaces `#56B4E9` in section 9).
     - Figure renumbering: paper Fig. 1–4 = files `fig1`, `fig3`, `fig4`, `fig5`; `06_make_figures.py` draws only `fig3`, `fig4`, `fig5`. The hand-drawn Fig. 2 concept diagram is dropped.
     - Correction to section 4.b: the best `max_depth = 1` sits on the lower search bound (the earlier statement that no best value sits on a bound was wrong).
-    - Deadline: 7 Dec 2026 (supersedes the 30 Nov date in sections 13/15).
+    - Deadline: 7 Dec 2026; sections 1, 13 and 15 now state it. Section 13 rewritten from a plan into the submitted paper's status; section 15 rewritten as the actual timeline.
