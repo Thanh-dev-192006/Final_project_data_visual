@@ -11,7 +11,7 @@ PY=python
 [ -x .venv/Scripts/python ] && PY=.venv/Scripts/python
 [ -x .venv/bin/python ] && PY=.venv/bin/python
 
-# 1. scripts/01 ... 05, 05b, 06 (in this order)
+# 1. scripts/01 ... 05, 05b, 06, 08, 09 (in this order)
 for s in scripts/0*.py; do
   echo ">>> $s"
   "$PY" "$s"

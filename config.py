@@ -33,7 +33,7 @@ CV_REPEATS = 1
 TUNE_METRIC = "neg_log_loss"
 TUNE_CV_FOLDS = 5  # stratified, same folds for every config
 
-# LR: L2 only, one hyperparameter C (inverse penalty strength). Plain grid, 20 values.
+# LR: L2 only, one hyperparameter C (inverse penalty strength). Plain grid, 27 values.
 LR_C_GRID = [10.0 ** (-3 + 7 * i / 26) for i in range(27)]  # 1e-3 .. 1e4, log-spaced (27 values)
 LR_DEFAULT_C = 1.0  # baseline row
 
@@ -54,7 +54,7 @@ XGB_PARAM_SPACE = {
 
 # ---------- RQ2 operating points ----------
 TOPK_TABLE = [0.10, 0.20, 0.30]  # k% for Table 2
-TOPK_SWEEP = (0.05, 0.50, 0.01)  # start, stop, step for the Fig 4b curve
+TOPK_SWEEP = (0.05, 0.50, 0.01)  # start, stop, step for the Δ recall curve (paper Fig. 3b, file fig4)
 TOPK_FIXED_CM = 0.20  # operating point fixed in advance for confusion matrices
 DEFAULT_THRESHOLD = 0.5
 
@@ -68,10 +68,10 @@ FIG_ONE_COL_MM = 89
 FIG_TWO_COL_MM = 183
 FIG_LABEL_PT = 7  # axis labels, titles, panel labels
 FIG_TICK_PT = 6  # tick labels and legend text
-FIG_PALETTE = "OkabeIto"  # cnsplots palette; its first two colours are COLOR_LR and COLOR_XGB
+FIG_PALETTE = "OkabeIto"  # cnsplots palette; its 2nd colour (sky blue) is replaced by COLOR_XGB after drawing
 # One object = one colour in every figure (Okabe-Ito hex values).
 COLOR_LR = "#E69F00"  # orange
-COLOR_XGB = "#56B4E9"  # sky blue
+COLOR_XGB = "#0072B2"  # dark blue: differs from orange in lightness, so the two models stay apart in greyscale
 COLOR_CHURN = "#CC79A7"  # reddish purple: churned customers
 COLOR_STAYED = "#999999"  # grey: customers who stayed
 COLOR_OBSERVED = "#000000"  # black: observed data

@@ -1,2 +1,2 @@
-pair,n_k_values,fraction_k_positive,min_mean_delta_recall,max_mean_delta_recall,reading,sign_change_at_k_percent
-XGB vs LR (tuned),46,0.7391304347826086,-0.004004474272930636,0.012049217002237145,conditional,9 15 16 18 22 24 33 34 37 38
+pair,n_k_values,fraction_k_positive,min_mean_delta_recall,max_mean_delta_recall,reading,sign_change_at_k_percent,n_k_mean_positive,n_k_mean_negative,n_k_mean_zero,n_k_band_above_zero,n_k_band_below_zero,n_k_band_includes_zero
+XGB vs LR (tuned),46,0.7391304347826086,-0.004004474273,0.012049217002,conditional,9 15 16 18 22 24 37 38,34,11,1,1,0,45

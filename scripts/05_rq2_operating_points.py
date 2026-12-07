@@ -135,15 +135,21 @@ def make_threshold_sweep_rows(source, y, probabilities):
 
 
 def find_sign_changes(k_percents, mean_deltas):
-    """The k values where the sign of the mean delta differs from the previous k."""
+    """The k values where the sign of the mean delta differs from the last NON-ZERO mean before it.
+
+    A mean of exactly 0 (a tie: the fold deltas cancel out) has no sign, so it neither starts nor ends a run.
+    The means are rounded before this call, so floating-point residue such as -4e-17 counts as 0.
+    """
     changes = []
+    last_sign = 0
 
-    for i in range(1, len(mean_deltas)):
-        previous_positive = mean_deltas[i - 1] > 0
-        current_positive = mean_deltas[i] > 0
-
-        if previous_positive != current_positive:
-            changes.append(int(k_percents[i]))
+    for k, value in zip(k_percents, mean_deltas):
+        sign = int(np.sign(value))
+        if sign == 0:
+            continue
+        if last_sign != 0 and sign != last_sign:
+            changes.append(int(k))
+        last_sign = sign
 
     return changes
 
@@ -227,6 +233,7 @@ for point_name, kind, value in fixed_points:
             "test_delta": test_delta,
             "oof_mean_delta": float(np.mean(fold_deltas)),
             "oof_sd_delta": float(np.std(fold_deltas, ddof=1)),
+            "oof_n_folds_positive": int(np.sum(np.array(fold_deltas) > 0)),
         })
 
 table2_delta = pd.DataFrame(delta_rows)
@@ -284,6 +291,16 @@ threshold_rows.extend(make_threshold_sweep_rows("test", test_y, test_probabiliti
 threshold_sweep = pd.DataFrame(threshold_rows)
 threshold_sweep.to_csv(cfg.TABLE_DIR / "threshold_sweep.csv", index=False)
 
+# Recall gap per threshold on pooled OOF (LR - XGB, positive = LR flags more churners): the numbers behind paper Fig. 3a (file fig4)
+oof_recall = threshold_sweep[threshold_sweep["source"] == "oof"].pivot(index="threshold", columns="model", values="recall")
+recall_gap = pd.DataFrame({
+    "threshold": oof_recall.index,
+    "recall_LR": oof_recall["LR"].values,
+    "recall_XGB": oof_recall["XGB"].values,
+    "recall_gap_LR_minus_XGB": (oof_recall["LR"] - oof_recall["XGB"]).values,
+})
+recall_gap.to_csv(cfg.TABLE_DIR / "threshold_recall_gap_oof.csv", index=False)
+
 
 # ---------------------------------------------------------------------------
 # 6. Confusion counts at the top 20% (fixed in advance), test set
@@ -308,9 +325,25 @@ print()
 # 7. RQ2 reading: "holds" if mean delta recall > 0 at every k, else "conditional"
 # ---------------------------------------------------------------------------
 
-mean_by_k = oof_sweep.groupby("k_percent")["delta_recall"].mean()
+# Rounded to 12 decimals: recall differences are multiples of 1/(churners in a fold), so a mean that is
+# exactly 0 in exact arithmetic can be stored as about 1e-17; rounding makes such ties count as 0, not as a sign.
+mean_by_k = oof_sweep.groupby("k_percent")["delta_recall"].mean().round(12)
 k_percents = list(mean_by_k.index)
 mean_deltas = list(mean_by_k.values)
+
+sd_by_k = oof_sweep.groupby("k_percent")["delta_recall"].std(ddof=1)
+band_low = (mean_by_k - sd_by_k).values
+band_high = (mean_by_k + sd_by_k).values
+
+# Per-k summary of the fold deltas (the numbers behind the paper Fig. 3b line and band (file fig4))
+sweep_summary = pd.DataFrame({
+    "k_percent": k_percents,
+    "mean_delta_recall": mean_deltas,
+    "sd_delta_recall": sd_by_k.values,
+    "band_low": band_low,
+    "band_high": band_high,
+})
+sweep_summary.to_csv(cfg.TABLE_DIR / "topk_sweep_oof_summary.csv", index=False)
 
 all_positive = all(value > 0 for value in mean_deltas)
 sign_changes = find_sign_changes(k_percents, mean_deltas)
@@ -323,8 +356,39 @@ reading_table = pd.DataFrame([{
     "max_mean_delta_recall": float(np.max(mean_deltas)),
     "reading": "holds" if all_positive else "conditional",
     "sign_change_at_k_percent": " ".join(str(k) for k in sign_changes),
+    # Descriptive counts (added after seeing the results, see Methods): where is the mean above / below 0,
+    # and does the +-1 SD band over the 10 folds lie fully above 0, fully below 0, or include 0?
+    "n_k_mean_positive": int(np.sum(np.array(mean_deltas) > 0)),
+    "n_k_mean_negative": int(np.sum(np.array(mean_deltas) < 0)),
+    "n_k_mean_zero": int(np.sum(np.array(mean_deltas) == 0)),
+    "n_k_band_above_zero": int(np.sum(band_low > 0)),
+    "n_k_band_below_zero": int(np.sum(band_high < 0)),
+    "n_k_band_includes_zero": int(np.sum((band_low <= 0) & (band_high >= 0))),
 }])
 reading_table.to_csv(cfg.TABLE_DIR / "rq2_reading.csv", index=False)
 
 print("RQ2 reading (OOF sweep, delta recall = XGB - LR)")
 print(reading_table.round(4).to_string(index=False))
+
+
+# ---------------------------------------------------------------------------
+# 8. Cumulative gains: share of churners captured when the top k% is contacted
+#    (pooled 10-fold OOF predictions, and test set)
+# ---------------------------------------------------------------------------
+
+gains_percents = list(range(1, 101))
+gains_rows = []
+
+for source, source_y, source_p in [("oof", oof_y, oof_probabilities), ("test", test_y, test_probabilities)]:
+    for percent in gains_percents:
+        gains_rows.append({
+            "source": source,
+            "k_percent": percent,
+            "captured_LR": metrics.topk_recall(source_y, source_p["LR"], percent / 100),
+            "captured_XGB": metrics.topk_recall(source_y, source_p["XGB"], percent / 100),
+        })
+
+gains_curve = pd.DataFrame(gains_rows)
+assert len(gains_curve) == 2 * len(gains_percents), "Wrong number of gains rows"
+assert gains_curve.notna().all().all(), "NaN in the gains curve"
+gains_curve.to_csv(cfg.TABLE_DIR / "gains_curve.csv", index=False)

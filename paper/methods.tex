@@ -1,44 +1,51 @@
 % Methodology. Numbers come from config.py, results/logs/tuning.json, results/tables/ and data/processed/.
-\section{Methodology}\label{sec:method}
+\section{Methodology}
 
 \subsection{Data}
-We used the IBM Telco Customer Churn dataset (21-column version) \cite{ibmtelco}: 7,043 customers described by demographics, services, contract and billing, with a binary label \textit{Churn} (rate 26.54\%). We dropped \textit{customerID}, which left 19 predictors, and coded \textit{Churn} as 1 (leaves) or 0 (stays). The only missing values were 11 blank \textit{TotalCharges} entries, all for customers with a tenure of 0 months who did not churn; we set them to 0. The levels ``No internet service'' and ``No phone service'' repeat \textit{InternetService} and \textit{PhoneService}, so we merged them into ``No''. Without the ID, 22 rows repeated another row exactly; no rows were removed.
+We used the IBM Telco Customer Churn dataset (21-column version) \cite{ibmtelco}: customers described by demographics, services, contract and billing, with a binary churn label (Table~\ref{tab:profile}). We dropped the customer ID and coded churn as 1 (leaves) or 0 (stays). The only missing values were 11 blank total-charges entries, all for customers with a tenure of 0 months who did not churn, so nothing had been billed yet; we set them to 0. The levels ``No internet service'' and ``No phone service'' repeat the internet-service and phone-service predictors, so we merged them into ``No''. Exact duplicate rows were kept, as different customers can share all recorded values.
 
-\begin{figure*}[!tbp]
+\begin{table}[!tbp]
+\caption{Data profile and cleaning decisions}
+\label{tab:profile}
 \centering
-\includegraphics[width=\textwidth]{fig1.pdf}
-\caption{Churn is concentrated in month-to-month, fiber-optic, electronic-check and short-tenure customers. Training set, $n = 5{,}634$, overall churn rate 26.5\% (dashed line). (a--c) Churn rate by contract type, internet service (``No'' = no internet) and payment method; $n$ per category next to each label. (d) Tenure of churned ($n = 1{,}495$) and stayed ($n = 4{,}139$) customers, each as a share of its group (6-month bins; last 66--72).}
-\label{fig:data}
-\end{figure*}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccc}
+\toprule
+ & All & Training & Test \\
+\midrule
+Customers & 7,043 & 5,634 & 1,409 \\
+Churners & 1,869 & 1,495 & 374 \\
+Churn rate (\%) & 26.54 & 26.54 & 26.54 \\
+\midrule
+Predictors & \multicolumn{3}{c}{19 (3 numeric, 16 categorical)} \\
+Missing values & \multicolumn{3}{c}{11 (total charges), set to 0} \\
+Exact duplicate rows & \multicolumn{3}{c}{22, kept} \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-We held out a stratified 20\% test set (1,409 customers, 374 churners) and used the other 5,634 customers (1,495 churners) for tuning and cross-validation. The random seed was 42 throughout. In the training set, churn was highest for month-to-month contracts (42.7\%), fiber-optic internet (42.1\%) and electronic-check payment (45.7\%), and churners had a median tenure of 10 months against 38 for those who stayed (Fig.~\ref{fig:data}); these patterns motivate the tenure analysis below.
-
-\begin{figure*}[!tbp]
-\centering
-\includegraphics[width=\textwidth]{fig2.pdf}
-\caption{Both tuned models add up one effect per predictor (XGBoost uses depth-1 trees), but logistic regression draws a numeric effect as a straight line and XGBoost as steps. (a) Three test customers (10th, 50th and 90th percentiles of LR's predicted probability) pass through each model to a churn probability and a top-20\% contact decision; the tree is the first of XGB's 379. (b) Change in log-odds of churn as tenure varies, other predictors fixed (identical within $10^{-4}$ for 20 random training customers).}
-\label{fig:concept}
-\end{figure*}
+We held out a stratified 20\% test set and used the other 80\% for tuning and cross-validation; the random seed was 42 throughout. Before modelling, we explored churn by contract, internet service, tenure and monthly charges on the training set only, with 95\% Wilson intervals for rates \cite{wilson1927}.
 
 \subsection{Models}
-Both models estimate the probability $\hat p$ that a customer churns from the same 19 predictors; ranking customers by $\hat p$ gives the contact list for a budget (Fig.~\ref{fig:concept}a). They suit the RQs because LR fixes the form of each effect, whereas XGB learns it. Categorical predictors were one-hot encoded and numeric ones standardised for LR only, inside scikit-learn pipelines \cite{sklearn}, so every statistic was learned from training rows only.
+Both models estimate, from the same 19 predictors, the probability $\hat p$ that a customer churns; ranking by $\hat p$ gives the contact list for a budget, and comparing $\hat p$ with a threshold gives a yes/no decision. LR fixes the form of each effect, whereas XGB learns it from the data, so comparing them tests whether this flexibility pays off. Categorical predictors were one-hot encoded and numeric ones standardised for LR only, inside scikit-learn pipelines \cite{sklearn}, so every statistic was learned from training rows only.
 
 \textit{Logistic regression (LR)} computes a score $z = b_0 + \sum_j w_j x_j$ with one weight per encoded predictor (26 in total) and converts it with the sigmoid $\hat p = 1/(1+e^{-z})$. Each weight is the change in log-odds per unit of its predictor, so a numeric effect is a straight line. The weights minimise log-loss plus an L2 penalty of strength $1/C$.
 
-\textit{XGBoost (XGB)} builds decision trees one after another; each tree is fitted to the errors of the trees before it, and its output, scaled by a learning rate, is added to the score $z$, which the same sigmoid converts to $\hat p$ \cite{xgboost}. We fixed the learning rate at 0.05 and limited tree depth, child weight and leaf values. A depth-1 tree splits once on one predictor, so a sum of such trees is also a sum of one-predictor effects, but a numeric effect becomes a step function (Fig.~\ref{fig:concept}b).
+\textit{XGBoost (XGB)} builds decision trees one after another; each tree is fitted to the errors of the trees before it, and its output, scaled by a learning rate, is added to the score $z$, which the same sigmoid converts to $\hat p$ \cite{xgboost}. We fixed the learning rate at 0.05 and limited tree depth, child weight and leaf values. A depth-1 tree splits once on one predictor, so a sum of such trees is also a sum of one-predictor effects, but a numeric effect becomes a step function.
 
-We used no resampling or class weights, because these may distort the predicted probabilities.
+We used no resampling or class weights, because these may distort the predicted probabilities \cite{vandengoorbergh2022}.
 
 \subsection{Tuning}
-Both models were tuned on log-loss with the same 5-fold stratified split of the training set; we chose log-loss because both the ranking and the probability values are used later, although it may not maximise ranking metrics. For LR we evaluated 27 log-spaced values of $C$ from $10^{-3}$ to $10^{4}$; for XGB we ran a random search \cite{bergstra2012} of 40 configurations over the number of trees (50--400), tree depth (1--6), row and column subsampling (0.5--1.0), minimum child weight (1--30) and leaf L2 penalty (0.1--100). Neither model used early stopping. Because several best values of a first run sat on the edge of the ranges, we widened the ranges and re-ran; test-set results of that first run had been computed, but the decision used the cross-validation results only. The final choice was $C = 70.2$ and 379 trees of depth 1 (Table~\ref{tab:hp}, Appendix), with depth at its minimum and the number of trees close to its upper limit. As baselines we also report LR with $C = 1$ and XGB with library defaults (100 trees, depth 6, learning rate 0.3).
+Both models were tuned on log-loss with the same 5-fold stratified split of the training set; we chose log-loss because both the ranking and the probability values are used later, although it may not maximise ranking metrics. For LR we evaluated 27 log-spaced values of $C$ from $10^{-3}$ to $10^{4}$; for XGB we ran a random search \cite{bergstra2012} of 40 configurations over the number of trees (50--400), tree depth (1--6), row and column subsampling (0.5--1.0), minimum child weight (1--30) and leaf L2 penalty (0.1--100, log scale). Neither model used early stopping. Several best values of a first run sat on the edge of the ranges, so we widened the ranges and ran the search again; the test-set results of the first run had been computed, but only cross-validation results informed this decision. The final choice was $C = 70.2$ and 379 trees of depth 1. As baselines we also report LR with $C = 1$ and XGB with library defaults (100 trees, depth 6, learning rate 0.3).
 
 \subsection{Evaluation}
-\textit{Cross-validation.} On the training set we ran 10-fold stratified cross-validation, so each of the 5,634 customers received one out-of-fold (OOF) prediction. We report the mean $\pm$ SD of each metric over the 10 folds as the main evidence, because the folds show variation, and the test-set value (374 churners) alongside. OOF results are optimistic because the same rows were used for tuning; only the test set is untouched by selection. The SD describes fold-to-fold variation and is not a confidence interval; we ran no formal significance test.
+\textit{Cross-validation.} On the training set we ran 10-fold stratified cross-validation, so each of the 5,634 customers received one out-of-fold (OOF) prediction. We report the mean $\pm$ standard deviation (SD) of each metric over the 10 folds as the main evidence and the test-set value (374 churners) alongside. OOF results are optimistic because the same rows were used for tuning; only the test set is untouched by selection. The SD describes fold-to-fold variation and is not a confidence interval. As a validation check, we compared each test-set difference with the fold mean $\pm$ 1 SD.
 
 \textit{Threshold-free metrics (RQ1).} PR-AUC (average precision \cite{saito2015}) summarises precision over all recall levels; its no-skill value is the churn rate (about 0.265). ROC-AUC is the chance that a random churner is ranked above a random stayer. Log-loss and the Brier score \cite{brier1950} measure the error of the probabilities (lower is better), and a calibration curve compares mean predicted and observed churn in 10 equal-count bins of $\hat p$. A dummy model predicts the training churn rate for everyone. The difference $\Delta$ is positive when XGB is better: XGB $-$ LR for PR-AUC and ROC-AUC, LR $-$ XGB for log-loss and Brier.
 
-\textit{Operating points (RQ2).} An operating point is the rule that decides whom to contact. A threshold such as 0.5 flags a different number of customers for each model, so our main rule is a budget: contact the top $k\%$ of customers by $\hat p$ (ties by input order). We report precision, recall, F1 and lift (precision divided by the churn rate) at $k = 10, 20, 30\%$, sweep $k$ from 5\% to 50\% in 1\% steps, and show confusion matrices at 20\%. We call the advantage ``holding'' if the mean $\Delta$ recall is positive at every $k$ and ``conditional'' if it changes sign. Because this rule uses only the sign, we added after seeing the results, as a description, the number of budgets at which the mean $\pm$ 1 SD band includes zero.
+\textit{Operating points (RQ2).} An operating point is the rule that decides whom to contact. A threshold such as 0.5 flags a different number of customers for each model, so our main rule is a budget: contact the top $k\%$ of customers by $\hat p$ (ties by input order). A cumulative gains curve plots recall against $k$ from 1\% to 100\%. We report precision, recall, F1 and lift (precision divided by the churn rate) at $k = 10, 20, 30\%$, and sweep $k$ from 5\% to 50\% in 1\% steps within each fold. We called the advantage ``holding'' if the mean $\Delta$ recall was positive at every $k$ and ``conditional'' if it changed sign. Because the sign alone ignores fold variation, we also report, as a description added after seeing the results, the number of budgets at which the mean $\pm$ 1 SD band includes zero.
 
-\textit{Model structure.} We computed permutation importance \cite{breiman2001} on the test set (drop in PR-AUC when one original column is shuffled, 10 repeats), and the change in log-odds as tenure varies from 0 to 72 months with all other predictors fixed.
+\textit{Model structure.} We computed permutation importance \cite{breiman2001} on the test set (drop in PR-AUC when one original predictor is shuffled, 10 repeats).
 
 \textit{Reproducibility.} Code, seeds, library versions (Python 3.12, scikit-learn 1.9.1, XGBoost 3.4.1) and a README are in the repository; figures were made with cnsplots \cite{cnsplots}.

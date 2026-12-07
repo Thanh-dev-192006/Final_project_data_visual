@@ -47,12 +47,29 @@ def test_draw_xgb_params_uses_fixed_lr_and_bounds():
     params = models.draw_xgb_params(rng)
 
     assert params["learning_rate"] == cfg.XGB_LEARNING_RATE == 0.05
-    assert 50 <= params["n_estimators"] <= 400
-    assert 2 <= params["max_depth"] <= 6
-    assert 0.6 <= params["subsample"] <= 1.0
-    assert 0.5 <= params["colsample_bytree"] <= 1.0
-    assert 1 <= params["min_child_weight"] <= 10
-    assert 0.1 <= params["reg_lambda"] <= 10.0
+    assert set(cfg.XGB_PARAM_SPACE) <= set(params)
+    for name, (_kind, low, high) in cfg.XGB_PARAM_SPACE.items():
+        assert low <= params[name] <= high, name
+
+
+def test_draw_xgb_params_stays_in_bounds_over_many_draws():
+    rng = np.random.default_rng(cfg.SEED)
+    for _ in range(200):
+        params = models.draw_xgb_params(rng)
+        for name, (_kind, low, high) in cfg.XGB_PARAM_SPACE.items():
+            assert low <= params[name] <= high, name
+
+
+def test_xgb_param_space_matches_reported_ranges():
+    # Ranges stated in the paper appendix (Table V) and HANDOFF section 4.b.
+    assert cfg.XGB_PARAM_SPACE == {
+        "n_estimators": ("int", 50, 400),
+        "max_depth": ("int", 1, 6),
+        "subsample": ("uniform", 0.5, 1.0),
+        "colsample_bytree": ("uniform", 0.5, 1.0),
+        "min_child_weight": ("int", 1, 30),
+        "reg_lambda": ("loguniform", 0.1, 100.0),
+    }
 
 
 def test_build_xgb_defaults_have_no_early_stopping():

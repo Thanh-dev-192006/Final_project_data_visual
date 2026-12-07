@@ -38,7 +38,7 @@ Course: *Research Through Data Visualisation* (FDA, NEU Hanoi), 3rd-year student
 
 "You do not need the most complex technique. You need a question, a defensible process, and a clear explanation."
 
-**Deadline: 30 Nov 2026.** Checkpoints: Proposal → Method and data → Preliminary results → Final. **[OPEN]** page limit, checkpoint dates, whether the proposal was approved with exactly these RQs, IEEE template (LaTeX vs Word).
+**Deadline: 7 Dec 2026** `[CHANGED 2026-12-07]` (originally 30 Nov 2026). Checkpoints: Proposal → Method and data → Preliminary results → Final. **[OPEN]** page limit, checkpoint dates, whether the proposal was approved with exactly these RQs, IEEE template (LaTeX vs Word).
 
 Tool: **Python + cnsplots** (lecturer's library).
 
@@ -54,8 +54,8 @@ Tool: **Python + cnsplots** (lecturer's library).
 
 | Contribution | Method | Evidence |
 |---|---|---|
-| C1: how much XGB beats LR in discrimination and calibration (RQ1) | 10-fold CV + hold-out test; PR-AUC, ROC-AUC, log-loss, Brier | Fig 3, Table 1 |
-| C2: how that advantage changes with operating point (RQ2) | threshold sweep; top-k% budget sweep & confusion matrices | Fig 4, Table 2 |
+| C1: how much XGB beats LR in discrimination and calibration (RQ1) | 10-fold CV + hold-out test; PR-AUC, ROC-AUC, log-loss, Brier | paper Fig. 2 (file `fig3`), Table II |
+| C2: how that advantage changes with operating point (RQ2) | threshold sweep; top-k% budget sweep & confusion matrices | paper Fig. 3 (file `fig4`), Table III |
 
 ---
 
@@ -103,7 +103,7 @@ Tool: **Python + cnsplots** (lecturer's library).
 | XGB | `reg_lambda` | `0.1–100` (log) |
 
 - **Baseline rows in Table 1:** default LR (`C = 1.0`) and default XGBoost (`100` trees, `max_depth = 6`, `lr = 0.3`) next to tuned versions, to show how much of XGB's gain over default comes from tuning/regularisation.
-- **[CHANGED 2026-11-23] Search space widened** after the first run hit its bounds (`max_depth` 2 = lower bound, `min_child_weight` 10 = upper bound, LR `C` best next to `1e2`). After widening, no best value sits on a bound (best `max_depth = 1`, `min_child_weight = 5`, `reg_lambda = 0.80`, `C = 70`). The winning XGBoost uses depth-1 trees (stumps) = an additive model with no interactions: say this when explaining *why* its gain is small.
+- **[CHANGED 2026-11-23] Search space widened** after the first run hit its bounds (`max_depth` 2 = lower bound, `min_child_weight` 10 = upper bound, LR `C` best next to `1e2`). [CHANGED 2026-12-07] The earlier claim that no best value sits on a bound after widening is wrong: the best `max_depth = 1` sits on the lower search bound (best `max_depth = 1`, `min_child_weight = 5`, `reg_lambda = 0.80`, `C = 70`). The winning XGBoost uses depth-1 trees (stumps) = an additive model with no interactions: say this when explaining *why* its gain is small.
 - **Tuning asymmetry (stated limitation):** XGB gets 40 trials over 6 parameters, LR 27 values over 1, so XGB's selection optimism is larger. No nested CV (scope). Evidence it is small: the test-set gap (log-loss Δ +0.0078) is not smaller than the OOF gap (+0.0048).
 - Pitfalls: never tune on test; best-of-many selection is optimistic, hence the hold-out test set.
 
@@ -111,22 +111,22 @@ Tool: **Python + cnsplots** (lecturer's library).
 
 ## 5. RQ1: how much does XGBoost improve over LR?
 
-- **Sign convention:** define **improvement of XGB over LR** so that positive always means XGB is better: for PR-AUC and ROC-AUC, Δ = XGB − LR; for log-loss and Brier, Δ = LR − XGB (lower is better). State this in Table 1 and Fig 3d.
+- **Sign convention:** define **improvement of XGB over LR** so that positive always means XGB is better: for PR-AUC and ROC-AUC, Δ = XGB − LR; for log-loss and Brier, Δ = LR − XGB (lower is better). State this in Table 1 and paper Fig. 2d (file `fig3`).
 - Compute Δ on the hold-out test set and per fold across the 10 stratified OOF folds (`mean_delta`, `sd_delta`, `n_folds_positive`).
-- **[CHANGED 2026-11-21] Direct numerical reporting:** removed the rigid `"clear"` / `"within noise"` binary label (`give_reading`) so conclusions are stated transparently from `mean_delta ± sd_delta`, `n_folds_positive / 10`, and the per-fold dot plot (Fig 3d).
+- **[CHANGED 2026-11-21] Direct numerical reporting:** removed the rigid `"clear"` / `"within noise"` binary label (`give_reading`) so conclusions are stated transparently from `mean_delta ± sd_delta`, `n_folds_positive / 10`, and the per-fold dot plot (paper Fig. 2d).
 - **Table 1 (threshold-free):** PR-AUC (primary; naive baseline = prevalence ≈ 0.265), ROC-AUC, log-loss, Brier. Mean ± SD over 10 folds, plus test value. Rows: `dummy`, `LR_default`, `XGB_default`, `LR`, `XGB`. Table 1b adds accuracy, precision, recall, F1 at threshold 0.5 for reference.
-- **Fig 3:** (a) ROC overlay, (b) PR overlay, (c) calibration curves with Brier in legend (all from unified 10-fold OOF), (d) dot plot of per-fold Δ across 10 folds.
+- **Paper Fig. 2 (file `fig3`)** `[CHANGED 2026-12-07]`: (a) cumulative gains curve (replaced the ROC overlay), (b) PR overlay, (c) calibration curves with Brier in legend (all from unified 10-fold OOF), (d) CV-vs-test dumbbell: per-fold Δ, fold mean ± 1 SD and test-set Δ.
 
 ---
 
 ## 6. RQ2: does the advantage hold when the operating point changes?
 
 Compare tuned LR and tuned XGBoost at practical operating points rather than a single default cutoff:
-1. **Same budget (top-k%):** contact the top k% of customers by predicted risk; `k ∈ {10%, 20%, 30%}` in Table 2, sweep `5%–50%` (step 1%) for Fig 4b. Report recall, precision, F1, specificity, accuracy, lift. Rank-based and directly tied to retention campaign budget.
+1. **Same budget (top-k%):** contact the top k% of customers by predicted risk; `k ∈ {10%, 20%, 30%}` in Table 2, sweep `5%–50%` (step 1%) for paper Fig. 3b. Report recall, precision, F1, specificity, accuracy, lift. Rank-based and directly tied to retention campaign budget.
 2. **Threshold 0.5:** included as a reference row in Table 2 to illustrate why comparing raw thresholds can be unequal (LR flags 22.5% of test customers vs XGB 21.1%).
 *(The `recall-target` 60/70/80% branch was removed in the 2026-11-21 simplification to keep Table 2, `table2_delta`, and oral presentation unified.)*
 
-- **Fig 4:** (a) precision/recall/F1 vs threshold (`0.01..0.80` on 10-fold OOF); (b) Δ recall vs k% with mean and ±1 SD band over 10 OOF folds; (c) confusion matrices at **top 20% fixed in advance** on the test set (`n = 1,409`).
+- **Paper Fig. 3 (file `fig4`):** (a) precision and recall vs threshold (`0.01..0.80` on 10-fold OOF; F1 dropped `[CHANGED 2026-12-07]`); (b) Δ recall vs k% with mean and ±1 SD band over 10 OOF folds; (c) confusion matrices at **top 20% fixed in advance** on the test set (`n = 1,409`).
 - **Reading rule:** advantage `"holds"` if mean Δ recall > 0 across all k ∈ [5%, 50%]; `"conditional"` if it changes sign across k.
 
 ---
@@ -143,11 +143,11 @@ Confusion matrix here: TP = churner flagged; FP = flagged unnecessarily (contact
 
 ## 8. Explanation / understanding
 
-- Confusion matrix: Fig 4c plus worked example in Fig 2.
-- **Permutation importance on the test set for both models (`Fig 5a`):** drop in PR-AUC when shuffling one **original column** as a unit (repeated 10 times).
+- Confusion matrix: paper Fig. 3c (the worked-example diagram was dropped).
+- **Permutation importance on the test set for both models (paper Fig. 4a, file `fig5`):** drop in PR-AUC when shuffling one **original column** as a unit (repeated 10 times).
   - **Oral-defence collinearity note:** Because billing and internet variables (`InternetService`, `MonthlyCharges`, `TotalCharges`) are strongly correlated, LR (almost unregularised, see 4.a) assigns large offsetting weights across them; shuffling a single column breaks that linear cancellation and produces much larger PR-AUC drops (`InternetService` 0.314, `tenure` 0.247, `MonthlyCharges` 0.190) than XGBoost (`tenure` 0.163, `InternetService` 0.076, `Contract` 0.070), where tree splits can partially compensate through correlated surrogates.
   - Do not compare XGB gain importance with LR coefficients.
-- **Churn by tenure (`Fig 5b`):** observed churn rate vs mean predicted probability across 5 tenure bins (`0–6`, `7–12`, `13–24`, `25–48`, `49–72` months) on test — visually contrasts XGBoost's steeper early-tenure fit (`0–6`: obs `0.556`, XGB `0.508`, LR `0.478`; `7–12`: obs `0.304`, XGB `0.349`, LR `0.391`).
+- **Churn by tenure (paper Fig. 4b):** observed churn rate vs mean predicted probability across 5 tenure bins (`0–6`, `7–12`, `13–24`, `25–48`, `49–72` months) on test — visually contrasts XGBoost's steeper early-tenure fit (`0–6`: obs `0.556`, XGB `0.508`, LR `0.478`; `7–12`: obs `0.304`, XGB `0.349`, LR `0.391`).
 - *(25-row `lr_odds_ratios.csv` dropped in 2026-11-21 simplification.)*
 
 ---
@@ -156,13 +156,13 @@ Confusion matrix here: TP = churner flagged; FP = flagged unnecessarily (contact
 
 Python **3.12.9**, `cnsplots==0.8.0`, `183 mm` two-column IEEE width, Arial/Helvetica 6–7 pt, Okabe–Ito palette, vector PDF + PNG.
 
-| Fig | Content | Tool |
+| File | Content | Tool |
 |---|---|---|
-| 1 | Data and problem (train only): churn by contract, internet service, payment method; tenure distribution | cnsplots |
-| 2 | **Technique explanation**: LR (linear sum → log-odds → sigmoid) vs XGBoost (additive trees) + worked threshold example with small confusion matrix | Hand-drawn (`figures/src_diagrams/`) |
-| 3 | RQ1 (10-fold OOF): ROC, PR, calibration, per-fold Δ across 10 folds | cnsplots |
-| 4 | RQ2: metrics vs threshold (10-fold OOF), Δ recall vs k% (10-fold mean ± SD), confusion matrices at top 20% (test) | cnsplots |
-| 5 | (a) permutation importance on test; (b) churn vs tenure with LR/XGB fits | cnsplots |
+| 1 | [CHANGED 2026-12-07] Data and problem (train only), file `fig1` from `scripts/08_eda_figures.py` = paper Fig. 1: (a) churn by contract, (b) by internet service (95% Wilson CIs), (c) churn by 3-month tenure group (Wilson band), (d) monthly-charge density, churned vs stayed | cnsplots |
+| 2 | [CHANGED 2026-12-07] Concept diagram dropped; paper Fig. 2 is now file `fig3` (RQ1, see next row). Paper Fig. 1–4 = files `fig1`, `fig3`, `fig4`, `fig5` | none |
+| 3 | [CHANGED 2026-12-07] RQ1 (10-fold OOF) = paper Fig. 2: (a) cumulative gains curve (replaces ROC), (b) PR, (c) calibration, (d) per-fold Δ dumbbell: fold mean ± 1 SD and test-set Δ | cnsplots |
+| 4 | [CHANGED 2026-12-07] = paper Fig. 3. RQ2: precision and recall vs threshold (10-fold OOF), Δ recall vs k% (10-fold mean ± SD), confusion matrices at top 20% (test) | cnsplots |
+| 5 | = paper Fig. 4. (a) permutation importance on test; (b) churn vs tenure with LR/XGB fits | cnsplots |
 
 *(Supplementary `fig3_test` removed in 2026-11-21 simplification.)*
 
@@ -180,7 +180,7 @@ Final_project_data_visual/          (repo root)
 │               05_rq2_operating_points.py  05b_permutation_importance.py  06_make_figures.py
 ├── tests/      test_metrics.py  test_models.py  test_pipeline_integrity.py
 ├── results/    predictions/  tables/  logs/  models/  figure_captions.md
-├── figures/    fig1.{pdf,png}  fig3.{pdf,png}  fig4.{pdf,png}  fig5.{pdf,png} (+ src_diagrams/)
+├── figures/    fig1.{pdf,png}  fig3.{pdf,png}  fig4.{pdf,png}  fig5.{pdf,png}
 ├── notebooks/  00_eda.ipynb  01_results_walkthrough.ipynb
 └── paper/      slides/
 ```
@@ -213,37 +213,36 @@ Conventions:
 
 ---
 
-## 13. Paper plan (IEEE, ≤ 3,000 words)
+## 13. Paper (IEEE, ≤ 3,000 words) `[CHANGED 2026-12-07]`: status as submitted
 
-| Section | Words |
-|---|---|
-| Abstract + keywords | 150 |
-| Intro + Related Work + RQs | 500 |
-| Methodology (incl. Fig 2) | 800 |
-| Results (claim → evidence → reference, no interpretation) | 800 |
-| Discussion + Conclusion + limitations | 600 |
+Source in `paper/` (`main.tex` inputs `abstract`, `introduction`, `methods`, `results`, `discussion`, `appendix`, `references`); compiled with tectonic to `paper/build/main.pdf`, copied to `paper/main.pdf`. `bash scripts/audit.sh` must exit 0 before any commit (compile, `check_paper.py`, word count, number tracing, page renders).
 
-Related work needs real sources (DOIs) on: telecom churn prediction; LR vs gradient boosting on Telco; threshold/operating-point evaluation; calibration. **Never invent citations.** Cite dataset and software (scikit-learn, XGBoost, **Rashidi, F. (2026). cnsplots** **[UNVERIFIED]** details).
-
-Limitations to include: class imbalance (~26.5%), no nested CV (tuning uses the same 5,634 train rows), single dataset and single 80/20 test split, no explicit contact cost / customer lifetime value model, correlated features in permutation importance, XGB receives a larger tuning budget than LR (selection optimism, no nested CV), 13 test rows share features with a train row.
+- **Length:** 2,978 words of prose + captions (prose 2,643, captions 335); references and the appendix table are excluded. 7 pages.
+- **Structure:** Abstract + keywords; I. Introduction (related work, RQ1, RQ2); II. Methodology (Data with Table I data profile, Models, Tuning, Evaluation); III. Results (A. Data Exploration with Fig. 1, B. RQ1 with Table II and Fig. 2, C. RQ2 with Table III and Fig. 3, D. Predictor importance with Fig. 4); IV. Discussion (Table IV strengths/weaknesses, Limitations); V. Conclusion; appendix Table V (hyperparameters).
+- **Figures:** Fig. 1 = `fig1` (EDA), Fig. 2 = `fig3` (gains, PR, calibration, CV-vs-test dumbbell), Fig. 3 = `fig4` (threshold sweep, Δ recall vs budget, confusion matrices), Fig. 4 = `fig5` (permutation importance, tenure fit). No workflow/architecture figure (the concept diagram was dropped).
+- **References (14):** all checked against DOI/publisher/Crossref pages; verification notes are comments at the top of `paper/references.tex`. cnsplots details come from the week-9 lecture (now verified, no longer `[UNVERIFIED]`). **Never invent citations.**
+- **Limitations in the paper:** (1) class imbalance kept; (2) no nested CV, XGB chosen from a larger search; (3) trees near the upper bound, depth-2 within 0.001 tuning log-loss of depth 1; (4) one dataset, one 80/20 split, no formal significance test; (5) no contact-cost / customer-value model; (6) overlapping predictors in permutation importance; (7) 13 test rows duplicate a training row's predictors.
+- **Open:** author name and email are `TODO` in `paper/main.tex` (the user fills them in).
 
 ---
 
 ## 14. Defence slides
 
-Four blocks (10 min talk + 5 min Q&A): Problem and RQs (`Fig 1`); Technique explained visually (`Fig 2`: LR vs XGBoost + threshold/confusion matrix worked example); Key findings (`Fig 3–5`); Conclusion and limits. Must explain plainly: boosting vs linear log-odds, why log-loss/Brier & PR-AUC over accuracy, why top-k% over threshold 0.5, why XGBoost gain is small here, and why LR's permutation drops look larger due to collinearity.
+Four blocks (10 min talk + 5 min Q&A): Problem and RQs (paper Fig. 1); Technique explained visually (LR vs XGBoost + threshold/confusion matrix worked example, drawn for the slides only); Key findings (paper Fig. 2–4); Conclusion and limits. Must explain plainly: boosting vs linear log-odds, why log-loss/Brier & PR-AUC over accuracy, why top-k% over threshold 0.5, why XGBoost gain is small here, and why LR's permutation drops look larger due to collinearity.
 
 ---
 
-## 15. Timeline (updated 2026-11-21)
+## 15. Timeline `[CHANGED 2026-12-07]` (deadline 7 Dec 2026)
 
 | Date | Work |
 |---|---|
 | 21 Nov | Pipeline simplification & full verification [done] |
-| 22–23 | Hand-draw Fig 2 (`figures/src_diagrams/`) + fill `DATA_SOURCE.md` |
-| 24–27 | Write IEEE Paper (`paper/`, ≤ 3,000 words) |
-| 28–29 | Build Defence Slides (`slides/`) + rehearse 10-min talk & 5-min Q&A |
-| 30 | Buffer, final end-to-end check |
+| 23 Nov | Widened search space, re-ran steps 02–06 [done] |
+| 24–28 Nov | References verified (dates in `paper/references.tex` comments); first paper draft written, committed 7 Dec [done] |
+| 7 Dec | `DATA_SOURCE.md` filled; EDA figure (08), gains + CV-vs-test panels; audit harness; three audit rounds (claims, figures, repo hygiene); full `run_all.sh` rerun reproduces all tables and PNGs [done] |
+| 7 Dec | Author name/email in `paper/main.tex` (user); defence slides in `slides/` (separate session, numbers from `docs/key_numbers.md`); rehearse 10-min talk + 5-min Q&A [open] |
+
+The hand-drawn Fig. 2 concept diagram planned for 22–23 Nov was dropped (no workflow/architecture figure in the paper).
 
 ---
 
@@ -262,7 +261,7 @@ Pipeline flow: `raw -> processed -> predictions -> tables -> figures`. All scrip
 | 04 RQ1 metrics | `scripts/04_rq1_metrics.py` | done, current | `table1*.csv`, `rq1_*.csv` |
 | 05 RQ2 operating points | `scripts/05_rq2_operating_points.py` | done, current | `table2*.csv`, sweeps, `confusion_top20_test.csv`, `rq2_reading.csv` |
 | 05b Explanation | `scripts/05b_permutation_importance.py` | done, current | `permutation_importance.csv`, `tenure_fit.csv` |
-| 06 Figures | `scripts/06_make_figures.py` | done, current | `fig1, fig3, fig4, fig5` (`.pdf` + `.png`), `figure_captions.md` |
+| 06 Figures | `scripts/06_make_figures.py` | done, current | [CHANGED 2026-12-07] `fig3, fig4, fig5` only (`.pdf` + `.png`); `fig1` now comes from `scripts/08_eda_figures.py` |
 | Walkthrough | `notebooks/01_results_walkthrough.ipynb` | done, executed clean | Consolidated narrative notebook |
 
 ### Current verified numbers (seed 42, search space widened 2026-11-23)
@@ -278,7 +277,7 @@ Pipeline flow: `raw -> processed -> predictions -> tables -> figures`. All scrip
   - Test PR-AUC Δ is ~6x the OOF Δ; test has only 374 churners, so do not use it as the headline.
   - **Defaults:** `XGB_default` overfits (10-fold log-loss `0.4674` vs `LR_default` `0.4168`).
 - **RQ2:**
-  - Sweep `k = 5–50%`: XGB mean recall exceeds LR at 34/46 budgets (`73.9%`), range `-0.0040` to `+0.0120`, sign changes at `k = 9, 15, 16, 18, 22, 24, 33, 34, 37, 38` -> reading: **conditional** (sign-only rule, no noise threshold: treat as "differences within noise").
+  - Sweep `k = 5–50%`: XGB mean recall exceeds LR at 34/46 budgets (`73.9%`), LR at 11, tie at `k = 33` (mean rounded to 12 decimals; `[CHANGED 2026-12-07]` a float tie had been counted as negative), range `-0.0040` to `+0.0120`, 8 sign changes at `k = 9, 15, 16, 18, 22, 24, 37, 38` -> reading: **conditional** (sign-only rule, no noise threshold: treat as "differences within noise").
   - Test top 20%: LR `TP 186, FP 96, FN 188, TN 939`; XGB `TP 187, FP 95, FN 187, TN 940` (1 churner difference).
   - Threshold 0.5 (reference): LR flags `22.5%` (recall `0.5481`, precision `0.6467`) vs XGB `21.1%` (recall `0.5241`, precision `0.6599`).
 - **Explanation (test set, n = 1,409):**
@@ -316,3 +315,15 @@ Pipeline flow: `raw -> processed -> predictions -> tables -> figures`. All scrip
     - Removed Step 07 (`07_robustness_summary.py`, `run_robustness.sh`, multi-seed folders) and consolidated 8 intermediate notebooks into `notebooks/01_results_walkthrough.ipynb` (keeping `00_eda.ipynb`).
     - Added `tests/test_models.py`, updated `tests/test_metrics.py` and `tests/test_pipeline_integrity.py`, synced `results/figure_captions.md`, `run_all.sh`, and `README.md`.
 22. **2026-11-23 (audit follow-up):** widened search space (LR `C` `1e-3..1e4` 27 values; XGB `max_depth` 1–6, `subsample` 0.5–1, `min_child_weight` 1–30, `reg_lambda` 0.1–100) because the best values sat on the old bounds; re-ran steps 02–06, all numbers, figures and captions refreshed. New findings recorded in 4.a/4.b: LR is effectively unregularised; winning XGB is depth-1 stumps; tuning asymmetry stated as limitation. Section 13 limitations updated.
+23. **2026-12-07 (paper figures, audit, deadline 7 Dec 2026):**
+    - New `scripts/08_eda_figures.py`: Fig. 1 (paper numbering) with panels a (churn by contract), b (by internet service), c (churn by 3-month tenure group, Wilson band), d (monthly-charge density, churned vs stayed); also writes the data profile table (`data_profile.csv`, Table I) and `eda_churn_by_category.csv`, `eda_churn_by_tenure.csv`, `eda_summary.csv`.
+    - Fig. 2a (file `fig3`) is now a cumulative gains curve instead of ROC; Fig. 2d is a CV-vs-test dumbbell (fold mean ± 1 SD plus test-set gain). `05_rq2_operating_points.py` writes the new tables `gains_curve.csv`, `topk_sweep_oof_summary.csv`, `threshold_recall_gap_oof.csv`.
+    - New `scripts/09_key_numbers.py` writes `docs/key_numbers.md` for the slides; audit harness `scripts/audit.sh` (compile, `paper/check_paper.py`, 3,000-word check, `paper/trace_numbers.py`, page renders).
+    - XGBoost colour is now `#0072B2` and dashed (replaces `#56B4E9` in section 9).
+    - Figure renumbering: paper Fig. 1–4 = files `fig1`, `fig3`, `fig4`, `fig5`; `06_make_figures.py` draws only `fig3`, `fig4`, `fig5`. The hand-drawn Fig. 2 concept diagram is dropped.
+    - Correction to section 4.b: the best `max_depth = 1` sits on the lower search bound (the earlier statement that no best value sits on a bound was wrong).
+    - Deadline: 7 Dec 2026; sections 1, 13 and 15 now state it. Section 13 rewritten from a plan into the submitted paper's status; section 15 rewritten as the actual timeline.
+24. **2026-12-07 (audit round 4: claims, figures, repo):**
+    - Paper: precision-recall curves described as crossing at low recall (LR higher at the very lowest recall); threshold range where XGB recall is higher stated as 0.74-0.80 (visible in Fig. 3a); no temporal wording for tenure; Table IV row "band favouring it"; LR log-loss flat only for C >= 1; top-k sweep stated as per fold; gains at 20% stated as pooled OOF; conclusion "one tuned setting instead of six"; SD spelled out; leaf penalty log scale.
+    - Figures: grey dotted reference lines in Fig. 2b/2c, no-skill 0.265; Fig. 3b marks the one budget with band above zero; Fig. 3a y-label "Precision or recall"; Fig. 4a legend markers only; Fig. 1 churn axes in percent.
+    - Repo: XGB bound test reads config.XGB_PARAM_SPACE (old 2-6 depth bounds were stale); all requirements pinned; figure numbering in code comments and HANDOFF sections 3-9 now uses paper numbers; docs/CLAUDE_CODE_HANDOFF.md marked as a historical snapshot.

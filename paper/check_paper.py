@@ -100,9 +100,9 @@ def check_structure():
         add("ERROR", "references", f"cited key '{c}' has no \\bibitem")
     for b in sorted(bib - cites):
         add("WARN", "references", f"\\bibitem '{b}' is never cited")
-    for n in re.findall(r"TODO[^\n.]*", alltex + refs_tex + (HERE / "main.tex").read_text()):
+    for n in re.findall(r"TODO[^\n.]*", alltex + refs_tex + (HERE / "main.tex").read_text(encoding="utf-8")):
         add("WARN", "todo", n.strip()[:90])
-    main = (HERE / "main.tex").read_text()
+    main = (HERE / "main.tex").read_text(encoding="utf-8")
     for need in ("\\input{abstract}", "\\input{introduction}", "\\input{methods}",
                  "\\input{results}", "\\input{discussion}", "\\input{references}"):
         if need not in main:
@@ -193,7 +193,7 @@ def collect_numbers():
                     yield from walk(v)
             elif isinstance(o, (int, float)) and not isinstance(o, bool):
                 yield float(o)
-        vals += list(walk(json.loads(tj.read_text())))
+        vals += list(walk(json.loads(tj.read_text(encoding="utf-8"))))
     trp = ROOT / "data" / "processed" / "train.csv"
     if trp.exists():
         with open(trp, newline="", encoding="utf-8") as f:
@@ -225,7 +225,7 @@ def collect_numbers():
             vals.append((ten[m // 2] + ten[(m - 1) // 2]) / 2)
     cfg = ROOT / "config.py"
     if cfg.exists():
-        vals += [float(x) for x in re.findall(r"(?<![\w.])\d+\.?\d*(?:e-?\d+)?", cfg.read_text())]
+        vals += [float(x) for x in re.findall(r"(?<![\w.])\d+\.?\d*(?:e-?\d+)?", cfg.read_text(encoding="utf-8"))]
     return vals
 
 
@@ -283,14 +283,14 @@ def check_numbers():
             add("ERROR", "numbers", f"overall churn rate {rate:.2f}% not stated")
     req = ROOT / "requirements.txt"
     if req.exists():
-        r = req.read_text()
+        r = req.read_text(encoding="utf-8")
         for name, ver in re.findall(r"(scikit-learn|XGBoost)\s+([0-9.]+)", alltex):
             if not re.search(rf"{re.escape(name)}\S*[=<>~]*\s*{re.escape(ver)}", r, flags=re.I):
                 add("ERROR", "versions", f"{name} {ver} in the paper does not match requirements.txt")
     # config consistency
     cfg = ROOT / "config.py"
     if cfg.exists():
-        c = cfg.read_text()
+        c = cfg.read_text(encoding="utf-8")
         def g(name):
             m = re.search(rf"^{name}\s*=\s*([^\s#]+)", c, flags=re.M)
             return m.group(1) if m else None

@@ -4,12 +4,16 @@ scikit-learn==1.9.1
 xgboost==3.4.1
 pandas==2.3.3
 numpy==2.4.6
-joblib
+joblib==1.6.0
 # notebooks (narrative layer, executed headlessly by run_all.sh)
-nbconvert
-nbformat
-nbclient
-ipykernel
-matplotlib
+nbconvert==7.17.2
+nbformat==5.11.1
+nbclient==0.11.0
+ipykernel==7.4.0
+matplotlib==3.11.2
+# direct use in scripts/08_eda_figures.py (Wilson intervals, KDE)
+scipy==1.18.1
+# direct use in paper/render_pages.py (PDF pages to PNG)
+pypdfium2==5.15.2
 # tests
-pytest
+pytest==9.2.0

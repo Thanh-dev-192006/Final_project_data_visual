@@ -1,0 +1,4 @@
+# Whitelist for paper/trace_numbers.py.
+# One entry per line:  <number>  # <reason>
+# A whitelisted number passes the trace but is listed as WHITELISTED in the output.
+# Only add numbers that cannot come from results/tables, tuning.json or config.py, and state why.
