@@ -54,7 +54,7 @@ XGB_PARAM_SPACE = {
 
 # ---------- RQ2 operating points ----------
 TOPK_TABLE = [0.10, 0.20, 0.30]  # k% for Table 2
-TOPK_SWEEP = (0.05, 0.50, 0.01)  # start, stop, step for the Fig 4b curve
+TOPK_SWEEP = (0.05, 0.50, 0.01)  # start, stop, step for the Δ recall curve (paper Fig. 3b, file fig4)
 TOPK_FIXED_CM = 0.20  # operating point fixed in advance for confusion matrices
 DEFAULT_THRESHOLD = 0.5
 

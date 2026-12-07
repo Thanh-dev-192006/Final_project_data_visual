@@ -1,8 +1,8 @@
-"""Step 06: draw Figures 3, 4, 5 from saved files only (no model is fitted here).
+"""Step 06: draw files fig3, fig4, fig5 (paper Fig. 2, 3, 4) from saved files only (no model is fitted here).
 
 Reads:  results/predictions/oof_train.csv, results/tables/*.csv
 Writes: figures/figN.pdf (vector, paper) and figures/figN.png (slides)
-Fig 1 is drawn by scripts/08_*.py; Fig 2 (technique diagram) is not part of the paper.
+fig1 (paper Fig. 1) is drawn by scripts/08_*.py; there is no technique diagram in the paper.
 """
 import sys
 from pathlib import Path
@@ -28,6 +28,7 @@ LABEL_XGB = "XGBoost"
 DELTA_LABEL = "Difference (> 0: XGBoost better)"
 HANDLE_LENGTH = 2.8  # legend line length (font units) so dashed lines read as dashed
 XGB_DASH = (0, (4, 1.5))
+THRESHOLD_AXIS_MAX = 0.8  # right edge of the threshold panel (paper Fig. 3a)
 
 # Readable names for dataset columns (figures never show raw column names)
 FEATURE_NAMES = {
@@ -162,8 +163,15 @@ def draw_pr_panel(ax, preds):
     rename_legend(ax)
     restyle_xgb(ax, dashed=True)
     old = ax.get_legend()
-    ax.legend(list(old.legend_handles), [t.get_text() for t in old.get_texts()], loc=old._loc, frameon=False,
-              handlelength=HANDLE_LENGTH)
+    handles, labels = list(old.legend_handles), [t.get_text() for t in old.get_texts()]
+    prevalence = preds["y_true"].mean()
+    for line in ax.lines:  # cnsplots' black dashed no-skill line -> grey dotted, as "Random" in panel a
+        if line.get_linestyle() == "--" and matplotlib.colors.to_hex(line.get_color()) == "#000000":
+            line.set_color("0.5")
+            line.set_linestyle(":")
+    handles[2] = Line2D([], [], color="0.5", linestyle=":", linewidth=0.8)
+    labels[2] = f"No skill {prevalence:.3f}"
+    ax.legend(handles, labels, loc=old._loc, frameon=False, handlelength=HANDLE_LENGTH)
     set_unit_axis(ax, "Recall", "Precision")
 
 
@@ -175,13 +183,16 @@ def draw_calibration_panel(ax, preds):
     )
     briers = [t.get_text().split("Brier=")[1].rstrip(")") for t in ax.get_legend().get_texts()]
     restyle_xgb(ax, dashed=True, markersize=4)
+    ax.lines[2].set_color("0.5")  # cnsplots' diagonal (black dashed) -> grey dotted
+    ax.lines[2].set_linestyle(":")
     for line, marker in zip(ax.lines[:2], ["s", "^"]):
         line.set_marker(marker)
     handles = [
         Line2D([], [], color=cfg.COLOR_LR, linestyle="-", marker="s", markersize=4, linewidth=1),
         Line2D([], [], color=cfg.COLOR_XGB, linestyle=XGB_DASH, marker="^", markersize=4, linewidth=1),
+        Line2D([], [], color="0.5", linestyle=":", linewidth=0.8),
     ]
-    labels = [f"{LABEL_LR} (Brier {briers[0]})", f"{LABEL_XGB} (Brier {briers[1]})"]
+    labels = [f"{LABEL_LR} (Brier {briers[0]})", f"{LABEL_XGB} (Brier {briers[1]})", "Perfect calibration"]
     ax.legend(handles, labels, loc="upper left", frameon=False, handlelength=HANDLE_LENGTH)
     set_unit_axis(ax, "Predicted probability", "Observed churn rate")
 
@@ -222,7 +233,7 @@ def draw_fold_delta_panel(ax):
 
 
 def make_fig3(preds, name):
-    """Fig 3: a cumulative gains, b PR, c calibration (from 10-fold OOF), d CV-vs-test gain."""
+    """File fig3 = paper Fig. 2: a cumulative gains, b PR, c calibration (10-fold OOF), d CV-vs-test difference."""
     mp = new_figure()
     ax = mp.panel("a", width=PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
     draw_gains_panel(ax)
@@ -248,12 +259,12 @@ def draw_threshold_panel(ax):
     thresholds = np.round(np.arange(0, 0.81, 0.1), 2)
 
     for model in ["LR", "XGB"]:
-        part = sweep[sweep["model"] == model].sort_values("threshold")
+        part = sweep[(sweep["model"] == model) & (sweep["threshold"] <= THRESHOLD_AXIS_MAX + 1e-9)].sort_values("threshold")
         every = [i for i, t in enumerate(np.round(part["threshold"].to_numpy(), 2)) if t in thresholds]
         for metric, marker in markers.items():
             ax.plot(part["threshold"], part[metric], color=colors[model], linestyle=styles[model], linewidth=1,
                     marker=marker, markersize=3.5 if marker == "o" else 4, markeredgewidth=0.9 if marker == "x" else 0.6,
-                    markerfacecolor="none" if marker == "o" else colors[model], markevery=every)
+                    markerfacecolor="none" if marker == "o" else colors[model], markevery=every, clip_on=False)
 
     # legend entries: line = model, grey marker = metric
     handles = [Line2D([], [], color=colors["LR"], linestyle="-", linewidth=1),
@@ -263,12 +274,12 @@ def draw_threshold_panel(ax):
                Line2D([], [], color="0.3", linestyle="none", marker="x", markersize=4, markeredgewidth=0.9)]
     labels = [LABEL_LR, LABEL_XGB, "Precision", "Recall"]
 
-    # above 0.8 almost nothing is flagged and precision is undefined/noisy, so the axis stops there
-    ax.set_xlim(0, 0.8)
+    # above 0.8 few customers are flagged and precision jumps between 0 and 1 (tiny counts), so the axis stops there
+    ax.set_xlim(0, THRESHOLD_AXIS_MAX)
     ax.set_ylim(0, 1)
     ax.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, frameon=False,
               columnspacing=1.0, handlelength=HANDLE_LENGTH)
-    set_unit_axis(ax, "Threshold", "Score")
+    set_unit_axis(ax, "Threshold", "Precision or recall")
 
 
 def draw_topk_delta_panel(ax):
@@ -283,6 +294,16 @@ def draw_topk_delta_panel(ax):
     ax.axhline(0, color="0.5", linewidth=0.6, linestyle="--")
     for k in cfg.TOPK_TABLE:
         ax.axvline(k * 100, color="0.5", linewidth=0.6, linestyle=":")
+    # the one budget whose +-1 SD band lies entirely above 0 (read from the saved summary, not hard-coded)
+    band = read_table("topk_sweep_oof_summary")
+    band = band[band["band_low"] > 0]
+    for _, row in band.iterrows():
+        ax.plot(row["k_percent"], row["mean_delta_recall"], "o", color="black", markersize=3, zorder=5)
+        ymax = ax.get_ylim()[1]  # label sits in the empty space above the band, joined by a thin leader
+        ax.annotate("band > 0", (row["k_percent"], row["mean_delta_recall"]),
+                    xytext=(row["k_percent"] - 11, ymax - 0.18 * (ymax - ax.get_ylim()[0]) * 0.1),
+                    ha="center", va="center", fontsize=cfg.FIG_TICK_PT,
+                    arrowprops={"arrowstyle": "-", "color": "black", "linewidth": 0.5, "shrinkA": 1, "shrinkB": 2})
     ax.set_xlim(5, 50)
     ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, frameon=False, handlelength=HANDLE_LENGTH)
     set_unit_axis(ax, "Customers contacted (%)", "Δ recall (XGBoost −\nlogistic regression)")
@@ -313,7 +334,7 @@ CM_H_MM = 28
 
 
 def make_fig4():
-    """Fig 4: a metrics vs threshold, b recall improvement vs k, c confusion matrices."""
+    """File fig4 = paper Fig. 3: a precision and recall vs threshold, b recall difference vs k, c confusion matrices."""
     confusion = read_table("confusion_top20_test").set_index("model")
     vmax = int(confusion[["tp", "fp", "fn", "tn"]].to_numpy().max())
 
@@ -361,8 +382,11 @@ def draw_importance_panel(ax):
     for line in ax.lines:  # XGBoost data markers: triangles (LR keeps squares)
         if line.get_marker() == "s" and matplotlib.colors.to_hex(line.get_color()) == cfg.COLOR_XGB.lower():
             line.set_marker("^")
-    handles = [Line2D([], [], color=cfg.COLOR_LR, linestyle="-", marker="s", markersize=3, linewidth=1),
-               Line2D([], [], color=cfg.COLOR_XGB, linestyle=XGB_DASH, marker="^", markersize=3, linewidth=1)]
+    for line in ax.lines:  # zero line below the markers
+        if line.get_linestyle() in ("--", "dashed") and matplotlib.colors.to_hex(line.get_color()) == "#808080":
+            line.set_zorder(0.5)
+    handles = [Line2D([], [], color=cfg.COLOR_LR, linestyle="none", marker="s", markersize=3),
+               Line2D([], [], color=cfg.COLOR_XGB, linestyle="none", marker="^", markersize=3)]
     ax.legend(handles, [LABEL_LR, LABEL_XGB], frameon=False, handlelength=HANDLE_LENGTH, handletextpad=1.0,
               loc=ax.get_legend()._loc)
     ax.set_xticks([0, 0.1, 0.2, 0.3])
@@ -386,7 +410,7 @@ def draw_tenure_fit_panel(ax):
 
 
 def make_fig5():
-    """Fig 5: a permutation importance, b churn versus tenure."""
+    """File fig5 = paper Fig. 4: a permutation importance, b churn versus tenure."""
     mp = new_figure()
     ax = mp.panel("a", width=PANEL_W_MM, height=70, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
     draw_importance_panel(ax)

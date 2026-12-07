@@ -291,7 +291,7 @@ threshold_rows.extend(make_threshold_sweep_rows("test", test_y, test_probabiliti
 threshold_sweep = pd.DataFrame(threshold_rows)
 threshold_sweep.to_csv(cfg.TABLE_DIR / "threshold_sweep.csv", index=False)
 
-# Recall gap per threshold on pooled OOF (LR - XGB, positive = LR flags more churners): the numbers behind Fig 4a
+# Recall gap per threshold on pooled OOF (LR - XGB, positive = LR flags more churners): the numbers behind paper Fig. 3a (file fig4)
 oof_recall = threshold_sweep[threshold_sweep["source"] == "oof"].pivot(index="threshold", columns="model", values="recall")
 recall_gap = pd.DataFrame({
     "threshold": oof_recall.index,
@@ -335,7 +335,7 @@ sd_by_k = oof_sweep.groupby("k_percent")["delta_recall"].std(ddof=1)
 band_low = (mean_by_k - sd_by_k).values
 band_high = (mean_by_k + sd_by_k).values
 
-# Per-k summary of the fold deltas (the numbers behind the Fig 4b line and band)
+# Per-k summary of the fold deltas (the numbers behind the paper Fig. 3b line and band (file fig4))
 sweep_summary = pd.DataFrame({
     "k_percent": k_percents,
     "mean_delta_recall": mean_deltas,

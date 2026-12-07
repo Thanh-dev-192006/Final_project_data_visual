@@ -200,29 +200,31 @@ def draw_bars_panel(ax, table, column, overall, ylabel):
     category = part["category"].replace({"No": "No internet"})
     part["label"] = category + "\n(n = " + part["n"].map("{:,}".format) + ")"
 
-    cns.barplot(data=part, x="rate", y="label", order=list(part["label"]), color=cfg.COLOR_CHURN, ax=ax)
+    part_pct = part.assign(rate=part["rate"] * 100, ci_low=part["ci_low"] * 100, ci_high=part["ci_high"] * 100)  # percent for display
+    cns.barplot(data=part_pct, x="rate", y="label", order=list(part["label"]), color=cfg.COLOR_CHURN, ax=ax)
     for bar in ax.patches:  # exact palette colour, no transparency
         bar.set_facecolor(cfg.COLOR_CHURN)
         bar.set_alpha(1)
-    ax.errorbar(part["rate"], np.arange(len(part)),
-                xerr=[part["rate"] - part["ci_low"], part["ci_high"] - part["rate"]],
+    ax.errorbar(part_pct["rate"], np.arange(len(part)),
+                xerr=[part_pct["rate"] - part_pct["ci_low"], part_pct["ci_high"] - part_pct["rate"]],
                 fmt="none", ecolor="black", elinewidth=BAR_ERR_LW, capsize=1.5, capthick=BAR_ERR_LW)
-    ax.axvline(overall, color="black", linestyle="--", linewidth=0.7, label=f"Overall {overall * 100:.1f}%")
-    ax.set_xlim(0, 0.6)
+    ax.axvline(overall * 100, color="black", linestyle="--", linewidth=0.7, label=f"Overall {overall * 100:.1f}%")
+    ax.set_xlim(0, 60)
+    ax.set_xticks([0, 10, 20, 30, 40, 50, 60])
     ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), frameon=False, handlelength=HANDLE_LENGTH)  # above the axes, never over bars
-    set_unit_axis(ax, "Churn rate", ylabel)
+    set_unit_axis(ax, "Churn rate (%)", ylabel)
 
 
 def draw_tenure_panel(ax, by_tenure, overall):
     """Churn rate per tenure bin: line, markers and shaded Wilson band."""
     x = by_tenure["midpoint"]
-    ax.fill_between(x, by_tenure["ci_low"], by_tenure["ci_high"], color=cfg.COLOR_CHURN, alpha=0.25, linewidth=0)
-    ax.plot(x, by_tenure["rate"], color=cfg.COLOR_CHURN, marker="o", markersize=2.5, linewidth=1)
-    ax.axhline(overall, color="black", linestyle="--", linewidth=0.7, label=f"Overall {overall * 100:.1f}%")
+    ax.fill_between(x, by_tenure["ci_low"] * 100, by_tenure["ci_high"] * 100, color=cfg.COLOR_CHURN, alpha=0.25, linewidth=0)
+    ax.plot(x, by_tenure["rate"] * 100, color=cfg.COLOR_CHURN, marker="o", markersize=2.5, linewidth=1)
+    ax.axhline(overall * 100, color="black", linestyle="--", linewidth=0.7, label=f"Overall {overall * 100:.1f}%")
     ax.set_xlim(0, TENURE_MAX)
     ax.set_ylim(0, None)
     ax.legend(loc="upper right", frameon=False, handlelength=HANDLE_LENGTH)
-    set_unit_axis(ax, "Tenure (months)", "Churn rate")
+    set_unit_axis(ax, "Tenure (months)", "Churn rate (%)")
 
 
 def draw_charges_panel(ax, train):

@@ -12,7 +12,7 @@ Key rates (train): month-to-month 42.7%, two year 2.9%, fiber optic 42.1%, no in
 (a) Cumulative gains, (b) precision-recall and (c) calibration curves (10 equal-count bins) from pooled out-of-fold predictions (n = 5,634). (d) Difference in each of the 10 folds (grey dots), fold mean +-1 SD (black) and on the test set (diamond, n = 1,409); positive values favour XGBoost (for log-loss and Brier, LR - XGB).
 
 **Fig. 3 (`fig4`). At matched contact budgets the cross-validated recall difference between XGBoost and logistic regression is small and changes sign.**
-(a) Precision and recall against the threshold, 0 to 0.8 (pooled out-of-fold predictions, n = 5,634). (b) Difference in recall (XGB - LR) when the top k% of customers are contacted: mean and +-1 SD over 10 folds; dotted lines mark k = 10, 20, 30%. (c) Confusion matrices at the top 20% of the test set (n = 1,409).
+(a) Precision and recall against the threshold, 0 to 0.8 (pooled out-of-fold predictions, n = 5,634). (b) Difference in recall (XGB - LR) when the top k% of customers are contacted: mean and +-1 SD over 10 folds; dotted lines mark k = 10, 20, 30%; black dot, band above zero. (c) Confusion matrices at the top 20% of the test set (n = 1,409).
 
-**Fig. 4 (`fig5`). Both models rank tenure and internet service among the most important predictors, and both track churn across tenure groups.**
-(a) Drop in test-set PR-AUC when one predictor is shuffled (mean +-1 SD over 10 shuffles; n = 1,409), for the 13 predictors in either model's top 10, sorted by the larger drop. (b) Observed churn rate and each model's mean predicted probability by tenure group (test set, n = 1,409).
+**Fig. 4 (`fig5`). Both models rank tenure and internet service among the most important predictors, and both predict the highest churn in the shortest tenure group.**
+(a) Drop in test-set PR-AUC when one predictor is shuffled (mean +-1 SD over 10 repeats; n = 1,409), for the 13 predictors in either model's top 10, sorted by the larger drop. (b) Observed churn rate and each model's mean predicted probability by tenure group (test set, n = 1,409).

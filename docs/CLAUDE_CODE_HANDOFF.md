@@ -1,5 +1,7 @@
 # Claude Code handoff: Final Individual Project (Telco churn, LR vs XGBoost)
 
+> **Historical snapshot, superseded.** This was the work plan at commit `edda23a` (7 Dec 2026, 02:30). Several items below were done or changed afterwards (e.g. 8 sign changes, not 10; Fig. 2a is a gains curve, not ROC; Fig. 1 is in Results). For the current state use `HANDOFF.md`, `docs/key_numbers.md` and `paper/`.
+
 Reply to the user in Vietnamese. Code, comments, README, paper and slide text in English.
 **Submission is due 7 Dec 2026 (today).** State verified on 7 Dec 2026, 02:30, at commit `edda23a`.
 

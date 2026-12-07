@@ -80,7 +80,7 @@ figures/             fig1, fig3, fig4, fig5 (.pdf, .png)
 notebooks/           00_eda, 01_results_walkthrough
 paper/               main.tex, section .tex files, check_paper.py, trace_numbers.py, main.pdf
 slides/              defence slides (maintained separately)
-docs/                key_numbers.md, CLAUDE_CODE_HANDOFF.md
+docs/                key_numbers.md (current numbers); CLAUDE_CODE_HANDOFF.md (historical work plan)
 tests/               pytest suite
 HANDOFF.md           master project context and changelog
 ```
