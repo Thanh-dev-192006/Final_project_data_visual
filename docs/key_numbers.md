@@ -139,7 +139,7 @@ _(source: `table2_operating_points.csv`, all columns/rows shown)_
 - Budgets with mean Δ recall positive: **34 of 46**  _(source: `rq2_reading.csv:n_k_mean_positive`)_
 - Budgets with mean Δ recall negative: **11 of 46**  _(source: `rq2_reading.csv:n_k_mean_negative`)_
 - Budgets with mean Δ recall exactly 0 (tie): **1 of 46**  _(source: `rq2_reading.csv:n_k_mean_zero`)_
-- Number of sign changes: **1**  _(source: `rq2_reading.csv:sign_change_at_k_percent (count)`)_
+- Number of sign changes: **8**  _(source: `rq2_reading.csv:sign_change_at_k_percent (count)`)_
 - Band entirely above zero: **1**  _(source: `rq2_reading.csv:n_k_band_above_zero`)_
 - Band entirely below zero: **0**  _(source: `rq2_reading.csv:n_k_band_below_zero`)_
 - Band includes zero: **45 of 46**  _(source: `rq2_reading.csv:n_k_band_includes_zero`)_
