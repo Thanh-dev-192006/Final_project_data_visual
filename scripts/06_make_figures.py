@@ -1,8 +1,8 @@
-"""Step 06: draw Figures 1, 3, 4, 5 from saved files only (no model is fitted here).
+"""Step 06: draw Figures 3, 4, 5 from saved files only (no model is fitted here).
 
-Reads:  data/processed/train.csv, results/predictions/oof_train.csv, results/tables/*.csv
+Reads:  results/predictions/oof_train.csv, results/tables/*.csv
 Writes: figures/figN.pdf (vector, paper) and figures/figN.png (slides)
-Fig 2 (technique diagram) is not part of the paper.
+Fig 1 is drawn by scripts/08_*.py; Fig 2 (technique diagram) is not part of the paper.
 """
 import sys
 from pathlib import Path
@@ -133,74 +133,23 @@ def rename_legend(ax):
         text.set_text(label)
 
 
-# ---------- Figure 1 helpers ----------
-
-def churn_rate_by_category(train, column, order=None):
-    """Churn rate and customer count per category (TRAIN only)."""
-    grouped = train.groupby(column)[cfg.TARGET].agg(rate="mean", n="size").reset_index()
-    if order is None:
-        grouped = grouped.sort_values("rate", ascending=False)
-    else:
-        grouped = grouped.set_index(column).loc[order].reset_index()
-    grouped["label"] = grouped[column] + "\n(n=" + grouped["n"].astype(str) + ")"
-    return grouped
-
-
-def draw_churn_bars_panel(ax, train, column, xlabel_text, order=None):
-    """Horizontal bars of churn rate by one categorical column, with overall rate as reference."""
-    rates = churn_rate_by_category(train, column, order)
-    overall = train[cfg.TARGET].mean()
-
-    cns.barplot(data=rates, x="rate", y="label", order=list(rates["label"]), color=cfg.COLOR_CHURN, ax=ax)
-    ax.axvline(overall, color="black", linestyle="--", linewidth=0.7, label=f"Overall {overall * 100:.1f}%")
-    ax.set_xlim(0, 0.5)
-    ax.legend(loc="center right", frameon=False)
-    set_unit_axis(ax, "Churn rate", xlabel_text)
-
-
-def draw_tenure_panel(ax, train):
-    """Tenure distribution, split by churn (share within each group)."""
-    data = train[["tenure", cfg.TARGET]].copy()
-    data["Group"] = data[cfg.TARGET].map({1: "Churned", 0: "Stayed"})
-    palette = {"Churned": cfg.COLOR_CHURN, "Stayed": cfg.COLOR_STAYED}
-
-    cns.histplot(
-        data=data, x="tenure", hue="Group", hue_order=["Stayed", "Churned"],
-        stat="percent", common_norm=False, binwidth=6, binrange=(0, 72),
-        element="step", palette=palette, alpha=0.6, ax=ax,
-    )
-    ax.get_legend().set_title(None)
-    ax.get_legend().set_loc("upper center")
-    set_unit_axis(ax, "Tenure (months)", "Share of group (%)")
-
-
-FIG1_PANEL_W_MM = 48  # narrower axes: long category names are drawn left of the bars
-
-
-def make_fig1():
-    """Fig 1: data and problem (TRAIN only)."""
-    train = pd.read_csv(cfg.PROCESSED_DIR / "train.csv")
-
-    mp = new_figure()
-    ax = mp.panel("a", width=FIG1_PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
-    draw_churn_bars_panel(ax, train, "Contract", "Contract type", ["Month-to-month", "One year", "Two year"])
-    ax = mp.panel("b", width=FIG1_PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
-    draw_churn_bars_panel(ax, train, "InternetService", "Internet service", ["Fiber optic", "DSL", "No"])
-    ax = mp.panel("c", width=FIG1_PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
-    draw_churn_bars_panel(ax, train, "PaymentMethod", "Payment method")
-    ax = mp.panel("d", width=FIG1_PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
-    draw_tenure_panel(ax, train)
-    save_figure("fig1")
-
-
 # ---------- Figure 3 helpers ----------
 
-def draw_roc_panel(ax, preds):
-    """ROC curves of both models."""
-    cns.rocplot(data=preds, true_label_col="y_true", pred_prob_cols=["LR", "XGB"], ax=ax)
-    rename_legend(ax)
-    restyle_xgb(ax, dashed=True)
-    set_unit_axis(ax, "False positive rate", "True positive rate")
+def draw_gains_panel(ax):
+    """Cumulative gains (10-fold OOF): share of churners captured when the top k% is contacted."""
+    gains = read_table("gains_curve")
+    gains = gains[gains["source"] == "oof"]
+    x = gains["k_percent"]
+
+    ax.plot([0, 100], [0, 100], color="0.5", linestyle=":", linewidth=1, label="Random")
+    ax.plot(x, gains["captured_LR"] * 100, color=cfg.COLOR_LR, linewidth=1, label=LABEL_LR)
+    ax.plot(x, gains["captured_XGB"] * 100, color=cfg.COLOR_XGB, linewidth=1, linestyle=(0, (4, 1.5)), label=LABEL_XGB)
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 100)
+    handles, labels = ax.get_legend_handles_labels()
+    order = [labels.index(n) for n in [LABEL_LR, LABEL_XGB, "Random"]]
+    ax.legend([handles[i] for i in order], [labels[i] for i in order], loc="lower right", frameon=False)
+    set_unit_axis(ax, "Customers contacted (%)", "Churners captured (%)")
 
 
 def draw_pr_panel(ax, preds):
@@ -223,27 +172,45 @@ def draw_calibration_panel(ax, preds):
 
 
 def draw_fold_delta_panel(ax):
-    """Per-fold improvement of XGB over LR (tuned models), one dot per fold, mean marked."""
+    """CV-vs-test dumbbell of the XGB-minus-LR gain (tuned models): fold dots, fold mean +- 1 SD, test value."""
     deltas = read_table("rq1_fold_deltas")
     deltas = deltas[deltas["pair"] == "tuned"]
+    summary = read_table("rq1_delta_summary")
+    summary = summary[summary["pair"] == "tuned"].set_index("metric")
     names = {"pr_auc": "PR-AUC", "roc_auc": "ROC-AUC", "log_loss": "Log-loss", "brier": "Brier"}
-    deltas = deltas[deltas["metric"].isin(names)].copy()
-    deltas["Metric"] = deltas["metric"].map(names)
+    offset = 0.16  # test marker sits slightly right of the fold mean
 
-    np.random.seed(cfg.SEED)
-    cns.stripplot(
-        data=deltas, x="Metric", y="delta", order=list(names.values()),
-        showmeans=True, showmedian=False, size=3, color=cfg.COLOR_DELTA, ax=ax,
-    )
-    ax.axhline(0, color="0.5", linewidth=0.6, linestyle="--")
+    rng = np.random.default_rng(cfg.SEED)
+    for i, metric in enumerate(names):
+        folds = deltas[deltas["metric"] == metric]["delta"].to_numpy()
+        mean, sd = folds.mean(), folds.std(ddof=1)
+        test_delta = summary.loc[metric, "test_delta"]
+        jitter = i + rng.uniform(-0.12, 0.12, size=len(folds)) - 0.12
+        ax.plot(jitter, folds, "o", color="0.6", markersize=2.5, markeredgewidth=0, zorder=2,
+                label="Fold" if i == 0 else None)
+        ax.plot([i, i + offset], [mean, test_delta], color="black", linewidth=0.6, zorder=3)
+        ax.errorbar(i, mean, yerr=sd, fmt="o", color="black", markersize=3.5, capsize=2, elinewidth=0.8,
+                    zorder=4, label="Fold mean ± 1 SD" if i == 0 else None)
+        ax.plot(i + offset, test_delta, "D", markerfacecolor="white", markeredgecolor="black", markersize=4,
+                markeredgewidth=0.8, zorder=5, label="Test set" if i == 0 else None)
+
+    ax.axhline(0, color="0.5", linewidth=0.6, linestyle="--", zorder=1)
+    ax.set_xticks(range(len(names)))
+    ax.set_xticklabels(list(names.values()))
+    ax.set_xlim(-0.6, len(names) - 0.4)
+    handles, labels = ax.get_legend_handles_labels()
+    order = [labels.index(n) for n in ["Fold", "Fold mean ± 1 SD", "Test set"]]
+    ax.legend([handles[i] for i in order], [labels[i] for i in order], loc="lower center",
+              bbox_to_anchor=(0.5, 1.0), ncol=3, frameon=False, columnspacing=1.0, handletextpad=0.6,
+              markerscale=1.0)
     set_unit_axis(ax, "", DELTA_LABEL)
 
 
 def make_fig3(preds, name):
-    """Fig 3: a ROC, b PR, c calibration (from 10-fold OOF), d per-fold deltas."""
+    """Fig 3: a cumulative gains, b PR, c calibration (from 10-fold OOF), d CV-vs-test gain."""
     mp = new_figure()
     ax = mp.panel("a", width=PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
-    draw_roc_panel(ax, preds)
+    draw_gains_panel(ax)
     ax = mp.panel("b", width=PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
     draw_pr_panel(ax, preds)
     ax = mp.panel("c", width=PANEL_W_MM, height=PANEL_H_MM, unit="mm", margin_bottom=BOTTOM_MARGIN_PT)
@@ -405,14 +372,11 @@ def make_fig5():
 # 1. Style
 setup_style()
 
-# 2. Figure 1 (train only)
-make_fig1()
-
-# 3. Figure 3 (10-fold OOF)
+# 2. Figure 3 (10-fold OOF)
 make_fig3(oof_predictions(), "fig3")
 
-# 4. Figure 4
+# 3. Figure 4
 make_fig4()
 
-# 5. Figure 5
+# 4. Figure 5
 make_fig5()

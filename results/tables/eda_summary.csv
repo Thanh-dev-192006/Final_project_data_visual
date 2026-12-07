@@ -1,0 +1,14 @@
+item,value
+churn_rate_train,0.2653532126375577
+median_tenure_churned,10.0
+median_tenure_stayed,38.0
+mean_monthly_charges_dsl,58.11600413009809
+mean_monthly_charges_fiber_optic,91.66788159484494
+mean_monthly_charges_no,21.11478583196046
+pearson_r_tenure_totalcharges,0.8296984390385458
+monthly_charges_median_churned,79.95
+monthly_charges_q1_churned,56.9
+monthly_charges_q3_churned,94.4
+monthly_charges_median_stayed,64.4
+monthly_charges_q1_stayed,25.15
+monthly_charges_q3_stayed,88.17500000000001

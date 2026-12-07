@@ -227,6 +227,7 @@ for point_name, kind, value in fixed_points:
             "test_delta": test_delta,
             "oof_mean_delta": float(np.mean(fold_deltas)),
             "oof_sd_delta": float(np.std(fold_deltas, ddof=1)),
+            "oof_n_folds_positive": int(np.sum(np.array(fold_deltas) > 0)),
         })
 
 table2_delta = pd.DataFrame(delta_rows)
@@ -284,6 +285,16 @@ threshold_rows.extend(make_threshold_sweep_rows("test", test_y, test_probabiliti
 threshold_sweep = pd.DataFrame(threshold_rows)
 threshold_sweep.to_csv(cfg.TABLE_DIR / "threshold_sweep.csv", index=False)
 
+# Recall gap per threshold on pooled OOF (LR - XGB, positive = LR flags more churners): the numbers behind Fig 4a
+oof_recall = threshold_sweep[threshold_sweep["source"] == "oof"].pivot(index="threshold", columns="model", values="recall")
+recall_gap = pd.DataFrame({
+    "threshold": oof_recall.index,
+    "recall_LR": oof_recall["LR"].values,
+    "recall_XGB": oof_recall["XGB"].values,
+    "recall_gap_LR_minus_XGB": (oof_recall["LR"] - oof_recall["XGB"]).values,
+})
+recall_gap.to_csv(cfg.TABLE_DIR / "threshold_recall_gap_oof.csv", index=False)
+
 
 # ---------------------------------------------------------------------------
 # 6. Confusion counts at the top 20% (fixed in advance), test set
@@ -312,6 +323,20 @@ mean_by_k = oof_sweep.groupby("k_percent")["delta_recall"].mean()
 k_percents = list(mean_by_k.index)
 mean_deltas = list(mean_by_k.values)
 
+sd_by_k = oof_sweep.groupby("k_percent")["delta_recall"].std(ddof=1)
+band_low = (mean_by_k - sd_by_k).values
+band_high = (mean_by_k + sd_by_k).values
+
+# Per-k summary of the fold deltas (the numbers behind the Fig 4b line and band)
+sweep_summary = pd.DataFrame({
+    "k_percent": k_percents,
+    "mean_delta_recall": mean_deltas,
+    "sd_delta_recall": sd_by_k.values,
+    "band_low": band_low,
+    "band_high": band_high,
+})
+sweep_summary.to_csv(cfg.TABLE_DIR / "topk_sweep_oof_summary.csv", index=False)
+
 all_positive = all(value > 0 for value in mean_deltas)
 sign_changes = find_sign_changes(k_percents, mean_deltas)
 
@@ -323,8 +348,38 @@ reading_table = pd.DataFrame([{
     "max_mean_delta_recall": float(np.max(mean_deltas)),
     "reading": "holds" if all_positive else "conditional",
     "sign_change_at_k_percent": " ".join(str(k) for k in sign_changes),
+    # Descriptive counts (added after seeing the results, see Methods): where is the mean above / below 0,
+    # and does the +-1 SD band over the 10 folds lie fully above 0, fully below 0, or include 0?
+    "n_k_mean_positive": int(np.sum(np.array(mean_deltas) > 0)),
+    "n_k_mean_negative": int(np.sum(np.array(mean_deltas) < 0)),
+    "n_k_band_above_zero": int(np.sum(band_low > 0)),
+    "n_k_band_below_zero": int(np.sum(band_high < 0)),
+    "n_k_band_includes_zero": int(np.sum((band_low <= 0) & (band_high >= 0))),
 }])
 reading_table.to_csv(cfg.TABLE_DIR / "rq2_reading.csv", index=False)
 
 print("RQ2 reading (OOF sweep, delta recall = XGB - LR)")
 print(reading_table.round(4).to_string(index=False))
+
+
+# ---------------------------------------------------------------------------
+# 8. Cumulative gains: share of churners captured when the top k% is contacted
+#    (pooled 10-fold OOF predictions, and test set)
+# ---------------------------------------------------------------------------
+
+gains_percents = list(range(1, 101))
+gains_rows = []
+
+for source, source_y, source_p in [("oof", oof_y, oof_probabilities), ("test", test_y, test_probabilities)]:
+    for percent in gains_percents:
+        gains_rows.append({
+            "source": source,
+            "k_percent": percent,
+            "captured_LR": metrics.topk_recall(source_y, source_p["LR"], percent / 100),
+            "captured_XGB": metrics.topk_recall(source_y, source_p["XGB"], percent / 100),
+        })
+
+gains_curve = pd.DataFrame(gains_rows)
+assert len(gains_curve) == 2 * len(gains_percents), "Wrong number of gains rows"
+assert gains_curve.notna().all().all(), "NaN in the gains curve"
+gains_curve.to_csv(cfg.TABLE_DIR / "gains_curve.csv", index=False)
